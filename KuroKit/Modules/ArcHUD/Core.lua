@@ -28,10 +28,11 @@
 --                      (Frame Fading still fades yours)
 --   always             the arcs replace the frames (which stay stepped back
 --                      and take no clicks): yours shows in combat, with a
---                      target and while your health or mana isn't full
---                      (as Frame Fading does for the player frame), your
---                      target's with a target; your class resources step
---                      back with your frame
+--                      target, while your health or mana isn't full and
+--                      while the mouse is over its spot (as Frame Fading
+--                      does for the player frame), your target's with a
+--                      target; your class resources step back with your
+--                      frame
 -- Edit Mode shows the frames and the arcs either way.
 -- Clicks: the portraits and the arcs are unit buttons while they show (left:
 -- target, right: the unit menu, the game's click casting as on any unit
@@ -72,8 +73,8 @@ local M = ns:NewModule("ArcHUD", {
         { type = "checkbox", key = "popOut", name = "Pop out over the unit frames", reload = true,
           tooltip = "On: the arcs show in combat or with a target you can attack, popping up over the player and "
               .. "target frames, which step back meanwhile. Off: the arcs replace the frames, which stay hidden: "
-              .. "yours shows in combat, with a target and while your health or mana isn't full, your target's "
-              .. "with a target. Edit Mode shows the frames either way: move them to move the arcs." },
+              .. "yours shows in combat, with a target, while your health or mana isn't full and when you hover "
+              .. "its spot, your target's with a target. Edit Mode shows the frames either way: move them to move the arcs." },
         { type = "checkbox", key = "cooldowns", name = "Cooldown Manager on the HUD", reload = true,
           tooltip = "The Cooldown Manager's icons along the HUD's curves (Essential outside your arc, tracked buffs "
               .. "inside it, Utility inside your target's), fading with the HUD, and the Essential cooldowns' flash "
@@ -204,7 +205,7 @@ local CENTER_Y = -20         -- the HUD's centre (the cast arc's), from the scre
 local TEXT_X = 0.45          -- texts: under the arcs' lower tips, right (left side) / left (right side)
                              -- edge this far into the arc frame (the tip's middle)
 local FADE_TIME = 0.25
-local VISIBILITY_POLL = 0.25 -- seconds between visibility checks (always on: see OnUpdate)
+local VISIBILITY_POLL = 0.1  -- seconds between visibility checks (always on: see OnUpdate; Frame Fading's pace)
 local TEXT_GAP = 2
 local TEXT_LIFT = 0.45       -- texts: the bar colour mixed toward white (pure blue / red are unreadable)
 
@@ -762,6 +763,15 @@ local function HostileTarget()
     return ok and not Secret(hostile) and hostile or false
 end
 
+-- The mouse over a side's spot (its fixed anchor: where the arc sits once
+-- shown). Not while the mouse turns the camera: the cursor is hidden then,
+-- parked wherever it was.
+local function Hovered(s)
+    if IsMouselooking and IsMouselooking() then return false end
+    local over = s.anchor:IsMouseOver()
+    return not Secret(over) and over or false
+end
+
 local function UpdateVisibility()
     local editing = Editing()
     local fighting = InCombatLockdown() or UnitAffectingCombat("player")
@@ -770,8 +780,11 @@ local function UpdateVisibility()
         player = fighting or HostileTarget()
         target = player and UnitExists("target")
     else
+        -- Always on: yours also while you hover its spot (as Frame Fading
+        -- brings the player frame back). Your target's only with a target
+        -- (nothing to show on an empty arc), so hovering adds nothing there.
         target = UnitExists("target")
-        player = fighting or target or ns.PlayerSettling()
+        player = fighting or target or ns.PlayerSettling() or Hovered(sides.player)
     end
     sides.player.wanted = (player or editing) and 1 or 0
     sides.target.wanted = (target or editing) and 1 or 0
@@ -813,7 +826,8 @@ function M:OnEnable()
     local sinceVisibility = 0
     hud:SetScript("OnUpdate", function(_, elapsed)
         -- Always on: your arc stays while your health / power settles
-        -- (ns.PlayerSettling, a time window): checked a few times a second.
+        -- (ns.PlayerSettling, a time window) and shows while you hover its
+        -- spot: checked ten times a second.
         if not M.db.popOut then
             sinceVisibility = sinceVisibility + elapsed
             if sinceVisibility >= VISIBILITY_POLL then

@@ -2,4 +2,5 @@
 	<Binding name="KUROKIT_FISH" category="KuroKit">
 		KuroKit_FishKey()
 	</Binding>
+	<Binding name="CLICK KuroKitBuffButton:LeftButton" category="KuroKit"/>
 </Bindings>

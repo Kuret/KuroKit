@@ -88,6 +88,7 @@ local function BuildCast()
     back:SetAlpha(BACK_ALPHA)
     back:SetTexture(MEDIA .. "ArcCastBack")
     cast = { frame = frame, alpha = 0, wanted = 0 }
+    A.castFrame = frame -- (the Buff Helper's block goes below it)
     local cols = CreateFrame("Frame", nil, frame)
     cols:SetPoint("TOPLEFT", frame, "TOPLEFT", CAST_FILL_LEFT * SCALE, 0)
     cols:SetSize((CAST_FILL_RIGHT - CAST_FILL_LEFT) * SCALE, CAST_H)
@@ -148,7 +149,8 @@ local function HideCastBar(bar)
     if not bar then return end
     bar:SetAlpha(0)
     hooksecurefunc(bar, "SetAlpha", function(self, alpha)
-        if not editingCastBar and alpha ~= 0 then self:SetAlpha(0) end
+        -- (a secret alpha can't be compared: set ours anyway)
+        if not editingCastBar and (Secret(alpha) or alpha ~= 0) then self:SetAlpha(0) end
     end)
     if EditModeManagerFrame then
         EditModeManagerFrame:HookScript("OnShow", function()
@@ -185,11 +187,29 @@ local tcast  -- { bar, back, icon, name, timer, lock, casting, channel }
 -- the cast shown. Pressing another spell mid-cast or mid-channel reports
 -- that attempt as failed (or interrupted) too: Blizzard's own cast bar
 -- ignores those, and so does this. GUIDs first, then spell IDs (either may
--- be secret or empty: then the next); neither readable: only while it runs.
+-- be unknown: then the next); neither known: only while it runs.
+-- Unknown: missing, empty or secret. Cast GUIDs and spell IDs are secret
+-- for every unit but you and your pet (always, not only in combat), so for
+-- your target it's always the last rule. Why that rule can't go wrong:
+--   * keep a cast that was interrupted / failed: a cast's INTERRUPTED /
+--     FAILED comes before its STOP, while it still runs (Blizzard's own
+--     cast bar counts on the same: it needs the cast still running), and a
+--     channel's interrupt also comes with its CHANNEL_STOP (ChannelStopped)
+--   * hide a cast that's fine: another unit's attempts that never started
+--     a cast aren't sent to you, so while your target casts, its
+--     interrupted / failed events are about that cast; after its STOP (it
+--     finished) a late one is ignored, so a finished cast doesn't go red.
+-- Your own casts keep readable GUIDs: matched exactly.
+local function Known(v)
+    -- (issecretvalue first: tainted code can't even compare a secret to nil)
+    if Secret(v) or v == nil or v == "" then return nil end
+    return v
+end
+
 local function SameCast(item, guid, spellID)
-    local function Usable(a, b) return a ~= nil and b ~= nil and a ~= "" and b ~= "" and not Secret(a) and not Secret(b) end
-    if Usable(guid, item.guid) then return guid == item.guid end
-    if Usable(spellID, item.spellID) then return spellID == item.spellID end
+    guid, spellID = Known(guid), Known(spellID)
+    if guid and item.guid then return guid == item.guid end
+    if spellID and item.spellID then return spellID == item.spellID end
     return item.casting
 end
 
@@ -219,6 +239,16 @@ end
 local function ClearInterrupted(item)
     item.flash:Hide()
     item.holdUntil = nil
+end
+
+-- A channel's stop: interrupted when it says who interrupted it (as
+-- Blizzard's cast bar reads it; that GUID may be secret: only its type is
+-- looked at), then `stop`.
+local function ChannelStopped(item, stop, guid, spellID, interruptedBy)
+    if item.channel and type(interruptedBy) ~= "nil" then
+        ShowInterrupted(item, INTERRUPTED or "Interrupted", guid, spellID)
+    end
+    stop()
 end
 
 
@@ -286,7 +316,7 @@ local function StartTargetCast(channel, guid, spellID)
     if type(info[1]) == "nil" then tcast.wanted = 0 tcast.casting = false return end
     ClearInterrupted(tcast)
     tcast.channel = channel
-    tcast.guid, tcast.spellID, tcast.endsAt, tcast.stoppedAt = guid, spellID, CastEnd(info[5]), nil
+    tcast.guid, tcast.spellID, tcast.endsAt, tcast.stoppedAt = Known(guid), Known(spellID), CastEnd(info[5]), nil
     local duration = TargetCastDuration()
     if not duration then tcast.wanted = 0 return end
     local direction = Enum.StatusBarTimerDirection
@@ -432,7 +462,7 @@ local function StartCast(channel, guid, spellID)
     ClearInterrupted(cast)
     cast.channel = channel
     local _, _, _, _, endMS = (channel and UnitChannelInfo or UnitCastingInfo)("player")
-    cast.guid, cast.spellID, cast.endsAt, cast.stoppedAt = guid, spellID, CastEnd(endMS), nil
+    cast.guid, cast.spellID, cast.endsAt, cast.stoppedAt = Known(guid), Known(spellID), CastEnd(endMS), nil
     local duration = CastDuration()
     if not duration then return end
     local direction = Enum.StatusBarTimerDirection
@@ -492,9 +522,10 @@ A.AddPart({
         ns:On("UNIT_SPELLCAST_DELAYED", IfPlayer(function(guid, id) StartCast(false, guid, id) end))
         ns:On("UNIT_SPELLCAST_CHANNEL_START", IfPlayer(function(guid, id) StartCast(true, guid, id) end))
         ns:On("UNIT_SPELLCAST_CHANNEL_UPDATE", IfPlayer(function(guid, id) StartCast(true, guid, id) end))
-        for _, event in ipairs({ "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
-            ns:On(event, IfPlayer(StopCast))
-        end
+        ns:On("UNIT_SPELLCAST_STOP", IfPlayer(StopCast))
+        ns:On("UNIT_SPELLCAST_CHANNEL_STOP", IfPlayer(function(guid, id, interruptedBy)
+            ChannelStopped(cast, StopCast, guid, id, interruptedBy)
+        end))
         ns:On("UNIT_SPELLCAST_INTERRUPTED", IfPlayer(function(guid, id)
             ShowInterrupted(cast, INTERRUPTED or "Interrupted", guid, id)
         end))
@@ -507,9 +538,10 @@ A.AddPart({
         ns:On("UNIT_SPELLCAST_CHANNEL_UPDATE", IfTarget(function(guid, id) StartTargetCast(true, guid, id) end))
         ns:On("UNIT_SPELLCAST_INTERRUPTIBLE", IfTarget(CheckTargetCast))
         ns:On("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", IfTarget(CheckTargetCast))
-        for _, event in ipairs({ "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
-            ns:On(event, IfTarget(StopTargetCast))
-        end
+        ns:On("UNIT_SPELLCAST_STOP", IfTarget(StopTargetCast))
+        ns:On("UNIT_SPELLCAST_CHANNEL_STOP", IfTarget(function(guid, id, interruptedBy)
+            ChannelStopped(tcast, StopTargetCast, guid, id, interruptedBy)
+        end))
         ns:On("UNIT_SPELLCAST_INTERRUPTED", IfTarget(function(guid, id)
             ShowInterrupted(tcast, INTERRUPTED or "Interrupted", guid, id)
         end))

@@ -181,7 +181,7 @@ local function Flush()
     local candidates, secret = 0, 0
     for i = count - n + 1, count do
         local texture = IconOf(newest[i])
-        if texture ~= nil and not A.IsLockoutIcon(texture) then
+        if type(texture) ~= "nil" and not A.IsLockoutIcon(texture) then
             candidates = candidates + 1
             if Secret(texture) then secret = secret + 1 end
         end
@@ -195,7 +195,7 @@ local function Flush()
     end
     for i = count - n + 1, count do
         local texture = IconOf(newest[i])
-        if texture ~= nil and not A.IsLockoutIcon(texture) then alert.Queue(texture) end
+        if type(texture) ~= "nil" and not A.IsLockoutIcon(texture) then alert.Queue(texture) end
     end
 end
 

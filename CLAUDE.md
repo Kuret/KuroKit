@@ -41,12 +41,13 @@ A personal all-in-one WoW addon. It replaces many feature-rich addons by reimple
 
 ## Design direction (decided with the user)
 - Stay fully compatible with Blizzard's **Edit Mode**. Never add our own mover or edit mode for HUD elements.
+  - A frame of our own goes on a Blizzard frame's Edit Mode spot, in that frame's look, so Edit Mode moves it (the Buff Helper is a bronze block below the player cast bar's spot; see `Modules/BuffHelper.lua`). Place secure buttons there by screen position, out of combat, never anchored to a non-secure frame. Never register frames into `EditModeManagerFrame` itself, because that taints it.
 - Keep the default look; tweak default frames in place (BetterBlizzFrames/BetterBlizzPlates style). No replacement unit frames, bars or nameplates.
 - Keyboard + mouse first. Gamepad should keep working, but doesn't drive the design.
 - Build feature by feature, in the order in `docs/FEATURES.md`. The user tests each step in game.
 
 ## Keep as separate addons (don't absorb)
-Baganator (+Syndicator), GamepadSuite, Manners, DialogueUI, Spoken*, Polestar*, TalentsForeverBook, SmartHeal, Auctionator.
+Baganator (+Syndicator), GamepadSuite, DialogueUI, Spoken*, Polestar*, TalentsForeverBook, SmartHeal, Auctionator.
 
 ## Reference code
 Other addons' source, kept outside this repo and never loaded in game: the installed addons in `Interface\AddOns`, plus downloads in `..\wow-addon-refs\` (next to this repo). Treat it as reading material only; don't run anything from there.

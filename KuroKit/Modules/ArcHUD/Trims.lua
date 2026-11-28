@@ -402,8 +402,12 @@ function X.SentToSelf(spellID)
     local sent = X.lastSent
     if not (sent and sent.spellID == spellID) then return false end
     local target = sent.target
-    if target == nil or Secret(target) then return target == nil end
-    return target == "" or target == UnitName("player")
+    -- (secret first: tainted code can't even compare a secret to nil;
+    -- secret: unknown, not to yourself)
+    if Secret(target) then return false end
+    if target == nil or target == "" then return true end
+    local me = UnitName("player")
+    return not Secret(me) and target == me
 end
 
 function OnSent(target, spellID)
@@ -586,7 +590,7 @@ local soul = { filter = "HARMFUL" } -- (its spell: the class's lockout, set when
 local function SpellName(t)
     if t.name == nil then
         local ok, name = pcall(C_Spell.GetSpellName, t.spell)
-        t.name = (ok and type(name) == "string") and name or false
+        t.name = (ok and type(name) == "string" and not Secret(name)) and name or false
     end
     return t.name
 end
@@ -661,7 +665,7 @@ function A.LockedOut(texture)
     if not (trims.soul and (soul.id or soulStart)) or Secret(texture) then return false end
     for _, id in ipairs(lock.triggers) do
         local ok, icon = pcall(C_Spell.GetSpellTexture, id)
-        if ok and icon ~= nil and not Secret(icon) and icon == texture then return true end
+        if ok and not Secret(icon) and icon ~= nil and icon == texture then return true end
     end
     return false
 end
@@ -670,9 +674,9 @@ end
 -- whether a (readable) icon is its icon, and when your clock last started it
 -- (in combat, where the icon is secret: the debuff that just landed with it).
 function A.IsLockoutIcon(texture)
-    if not lock or texture == nil or Secret(texture) then return false end
+    if not lock or Secret(texture) or texture == nil then return false end
     local ok, icon = pcall(C_Spell.GetSpellTexture, lock.spell)
-    return ok and icon ~= nil and not Secret(icon) and icon == texture
+    return ok and not Secret(icon) and icon ~= nil and icon == texture
 end
 
 function A.LockoutStartedAt() return soulStart end

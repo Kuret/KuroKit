@@ -252,13 +252,23 @@ function A.AddReadyFlash(item)
             local icon = item.Icon or (item.GetIconTexture and item:GetIconTexture())
             if icon and icon.GetTexture then
                 local ok, texture = pcall(icon.GetTexture, icon)
-                if ok and texture ~= nil and not (A.LockedOut and A.LockedOut(texture)) then
+                if ok and type(texture) ~= "nil" and not (A.LockedOut and A.LockedOut(texture)) then
                     A.QueuePulse(texture)
                 end
             end
         end
         startedAt = nil
     end)
+end
+
+-- Whether a viewer's icons are on the curves, not at its Edit Mode spot
+-- (Frame Fading's hover check skips that empty spot).
+function A.PlacesViewer(viewer)
+    if not (M.db.cooldowns and ns:IsModuleEnabled("ArcHUD")) then return false end
+    for _, layout in ipairs(CDM_LAYOUTS) do
+        if _G[layout.viewer] == viewer then return true end
+    end
+    return false
 end
 
 function A.QueueArrange(layout)

@@ -5,7 +5,8 @@
 --     Edit Mode)
 --   * the Cooldown Manager follows the same rules when Edit Mode has it set
 --     to show in combat only: out of combat it also shows while you have a
---     target or the mouse is over its spot
+--     target or the mouse is over its spot (not for the bars the Arc HUD
+--     puts on its curves: their spot is empty)
 --   * the action bars fade to MOVING_ALPHA once you've been on the move for
 --     MOVING_DELAY out of combat (travelling: you're looking at the world),
 --     counted from AFTER_COMBAT after a fight at the earliest; they come back
@@ -119,7 +120,10 @@ local function UpdateViewer(viewer)
         shownByUs[viewer] = nil -- Blizzard shows it now
         return
     end
-    local wanted = ViewerEnabled() and (UnitExists("target") or CursorIn(viewerRects[viewer]))
+    -- (Not the hover for the viewers the Arc HUD puts on its curves: their
+    -- spot is empty, and showing them there flashes them before they move.)
+    local onHUD = ns.ArcHUD and ns.ArcHUD.PlacesViewer and ns.ArcHUD.PlacesViewer(viewer)
+    local wanted = ViewerEnabled() and (UnitExists("target") or (not onHUD and CursorIn(viewerRects[viewer])))
     if wanted and not viewer:IsShown() then
         shownByUs[viewer] = true
         viewer:Show()

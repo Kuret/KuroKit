@@ -246,6 +246,7 @@ end
 
 function M:OnEnable()
     holder = CreateFrame("Frame", nil, UIParent)
+    ns.lootFeedHolder = holder -- (Quest Dialogue keeps it in view while the rest of the interface is out)
     holder:SetSize(300, 1)
     holder:SetFrameStrata("HIGH")
     lastMoney = GetMoney()

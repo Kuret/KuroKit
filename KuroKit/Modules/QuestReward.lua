@@ -2,9 +2,8 @@
 -- sells for the most (sell price x count) gets a gold coin on its icon, in
 -- Blizzard's quest frame and in the quest log's reward list.
 --
--- DialogueUI (on the keep-list) does the same in its own window and switches
--- the default quest frame off while it runs, so this shows only in the quest
--- log, or in the quest frame when DialogueUI is off.
+-- DialogueUI does the same in its own window and switches the default quest
+-- frame off while it runs: with it enabled this shows only in the quest log.
 --
 -- How: a post-hook on QuestInfo_ShowRewards (runs after Blizzard laid out the
 -- reward buttons); a coin texture of our own on the best button. Items not in
@@ -88,6 +87,9 @@ end
 
 function M:OnEnable()
     hooksecurefunc("QuestInfo_ShowRewards", Mark)
+    -- (the quest window's pages lay their rewards out through references held in the page templates,
+    -- which a hook on the name above doesn't see)
+    hooksecurefunc("QuestInfo_Display", Mark)
     ns:On("GET_ITEM_INFO_RECEIVED", function()
         if waiting then Mark() end
     end)

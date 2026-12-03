@@ -6,7 +6,8 @@
 -- cast bar), Trims.lua (class trims, shields, lockouts, target of target),
 -- Cooldowns.lua (the Cooldown Manager on the curves, cooldown pulses),
 -- Swing.lua (swing timer arcs), Threat.lua (the target arc's threat tint),
--- Debuffs.lua (your target's auras beside its arc, new debuffs on you).
+-- Debuffs.lua (your target's buffs and debuffs beside its arc, new debuffs
+-- on you).
 --   left    your health (outer arc) and power (inner arc), bottom to top
 --   right   your target's health (outer) and power (inner)
 -- Above each arc's top tip a round portrait in a bronze ring (gold for
@@ -247,10 +248,12 @@ local function NewBar(parent, shape, orientation)
 end
 
 -- A point on the arcs' middle line in the side frame (from its top left, y
--- down); angle 0 is the arc's middle, negative up.
-local function ArcPoint(angle, left)
-    local x = (ARC_CX - ARC_R * math.cos(angle)) * SCALE
-    local y = (ARC_CY + ARC_R * math.sin(angle)) * SCALE
+-- down); angle 0 is the arc's middle, negative up. `radius` (texture px):
+-- on that circle instead (a ring's own middle).
+local function ArcPoint(angle, left, radius)
+    radius = radius or ARC_R
+    local x = (ARC_CX - radius * math.cos(angle)) * SCALE
+    local y = (ARC_CY + radius * math.sin(angle)) * SCALE
     if not left then x = SIDE_W - x end
     return x, y
 end
@@ -429,8 +432,11 @@ A.SOCKET_ANGLE, A.PORTRAIT_SIZE, A.RING_SIZE = SOCKET_ANGLE, PORTRAIT_SIZE, RING
 A.BACK_ALPHA, A.FILL_ALPHA, A.NAME_FONT_SIZE, A.TEXT_GAP = BACK_ALPHA, FILL_ALPHA, NAME_FONT_SIZE, TEXT_GAP
 A.ARC_INNER_EDGE, A.ARC_OUTER_EDGE = ARC_INNER_EDGE, ARC_OUTER_EDGE
 A.HEALTH_GREEN, A.T, A.sides = HEALTH_GREEN, T, sides
+A.TEXT_X, A.HEALTH_FONT_SIZE, A.POWER_FONT_SIZE = TEXT_X, HEALTH_FONT_SIZE, POWER_FONT_SIZE -- (Heal Hints' own grid goes under the texts)
 A.Secret, A.SetBarValue, A.NewBar, A.NewText = Secret, SetBarValue, NewBar, NewText
 A.ArcPoint, A.PortraitPoint = ArcPoint, PortraitPoint
+A.FillRange, A.OUTER_RING = FillRange, OUTER_RING -- (the Kill Marker's tick on the health ring)
+A.ARC_HALF = ARC_HALF -- (...and its skull at the ring's lower tip)
 
 local function Build()
     hud = CreateFrame("Frame", "KuroKitArcHUD", UIParent)

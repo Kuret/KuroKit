@@ -47,7 +47,8 @@ A personal all-in-one WoW addon. It replaces many feature-rich addons by reimple
 - Build feature by feature, in the order in `docs/FEATURES.md`. The user tests each step in game.
 
 ## Keep as separate addons (don't absorb)
-Baganator (+Syndicator), GamepadSuite, DialogueUI, Spoken*, Polestar*, TalentsForeverBook, SmartHeal, Auctionator.
+Baganator (+Syndicator), GamepadSuite, Spoken*, Polestar*, TalentsForeverBook, SmartHeal, Auctionator.
+(DialogueUI: replaced by the Quest Dialogue module, 2026-12-02.)
 
 ## Reference code
 Other addons' source, kept outside this repo and never loaded in game: the installed addons in `Interface\AddOns`, plus downloads in `..\wow-addon-refs\` (next to this repo). Treat it as reading material only; don't run anything from there.

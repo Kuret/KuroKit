@@ -2,16 +2,27 @@
 -- bar beside its arc.
 --   your cast      fills left to right (channels drain), the spell icon by
 --                  its left tip, the spell name under it, the time left by
---                  its right tip, and a red latency zone at its end (at its
---                  start for channels) to time the next cast. It sits on
+--                  its right tip, and a red latency zone at its end to
+--                  time the next cast (a channel: its queue zone, see
+--                  below). It sits on
 --                  Blizzard's player cast bar (faded out, but Edit Mode
 --                  still moves it: it shows there, with the cast arc, while
 --                  Edit Mode is open).
---   target's cast  the HUD's own bar beside the target arc (its own fill,
+--   target's cast  the HUD's own bar beside the target arc, under the
+--                  target's name and over its auras (its own fill,
 --                  icon, spell name, time left, a lock for casts you can't
 --                  interrupt); Blizzard's steps back with its frame.
 -- Interrupted / failed casts show in red with the reason; your target's
 -- interrupted casts also burst a ring round its portrait (Trims.lua).
+-- A channel only ends with its own stop: pressing its spell again while it
+-- runs (a failed attempt) leaves it up.
+-- A channel's queue zone: its last stretch, the spell queue window less
+-- your latency and a margin (a press right at the window's start still cut
+-- the channel short in game), white, lit (with the time left in green)
+-- once the channel is in it. A spell pressed there waits for the channel's
+-- end; pressed sooner, off the global cooldown, it cuts the channel short:
+-- then the arc says "Clipped", how long before the end the press came and
+-- the ticks that cost.
 -- Channels with ticks (Penance, Mind Flay, Arcane Missiles, the Warlock's
 -- drains...) show a mark across the arc between ticks: CHANNEL_TICKS, each
 -- spell's tick interval (by name: every rank), the marks spread over the
@@ -32,10 +43,14 @@ local CAST_FILL_RIGHT = math.ceil(256 + 600 * math.sin(math.rad(17)))
 -- The target cast bar beside the right arc (heights from the target's
 -- portrait centre, x from the arc's outermost point).
 local TCAST_W, TCAST_H, TCAST_ICON = 170, 12, 20
-local TCAST_Y = -88                      -- the cast bar, below the portrait's centre
-local TCAST_X = 34                       -- its icon, right of the arc's outermost point (clear of the debuff column)
+-- Between the target's name and its aura columns (Debuffs.lua: they start
+-- 55 below the portrait's centre and grow outward, so nothing can sit beside
+-- them), its spell name and time left under it.
+local TCAST_Y = -21                      -- the cast bar, below the portrait's centre
+local TCAST_X = 3                        -- its icon, right of the arc's outermost point (the aura columns' left edge)
 local INTERRUPT_HOLD = 0.8               -- seconds an interrupted / failed cast stays up
 local INTERRUPT_GRACE = 0.3              -- a cast stopped this close to its end finished (not interrupted)
+local GONE_AFTER = 0.3                   -- your cast no longer there for this long: over, stop or no stop
 local INTERRUPT_COLOR = { 0.9, 0.1, 0.05 }
 local TCAST_INTERRUPTED = "ui-castingbar-interrupted"
 local TCAST_FILL = "ui-castingbar-filling-standard"
@@ -48,6 +63,14 @@ local CAST_ICON_X = 0.14     -- the spell icon: by the arc's left tip
 local CAST_ICON_SIZE = 24
 local TIMER_INTERVAL = 0.05  -- seconds between time-left updates
 local LATENCY_COLOR = { 1, 0.15, 0.1, 0.6 }
+local QUEUE_COLOR, QUEUE_LIT = { 1, 1, 1, 0.3 }, { 1, 1, 1, 0.9 } -- a channel's queue zone: ahead, and in it
+local QUEUE_TIMER = { 0.3, 1, 0.3 } -- the time left, in it
+local QUEUE_MARGIN = 100            -- ms the zone starts later than the queue window less your latency
+local CLIP_GRACE = 0.15             -- a channel stopped this long before its end...
+local CLIP_PRESS = 0.7              -- ...this soon after a press of yours: cut short by it
+local CLIP_HOLD = 1.5               -- seconds the notice stays
+local CLIP_COLOR = { 1, 0.25, 0.2 }
+local CLIP_ONE, CLIP_MORE = "Clipped %.2f s early: 1 tick lost", "Clipped %.2f s early: %d ticks lost"
 local CAST_COLOR = { 1, 0.7, 0 }
 -- Channel ticks: rank 1's spell ID -> seconds between ticks; the ticks split
 -- the channel into round(length / interval) equal parts, a mark between
@@ -103,7 +126,7 @@ local function BuildCast()
     cast.flash:Hide()
     cast.bar:SetAlpha(FILL_ALPHA)
     -- Latency: a slice of the same arc at the cast's end (its start for
-    -- channels), translucent red. Its own texture, cropped by hand: a
+    -- channels: there the queue zone), translucent. Its own texture, cropped by hand: a
     -- StatusBar's reverse fill keeps the texture's left end (the arc's left
     -- tip, sloping the wrong way, drawn at the right).
     local latencyLayer = CreateFrame("Frame", nil, cols)
@@ -228,6 +251,10 @@ local function ShowInterrupted(item, reason, guid, spellID)
     end
     item.casting = false
     item.flash:Show()
+    if item.noteUntil then
+        item.noteUntil = nil
+        item.name:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
+    end
     item.name:SetText(reason)
     item.timer:SetText("")
     if item.latency then item.latency:Hide() end
@@ -241,11 +268,31 @@ local function ClearInterrupted(item)
     item.holdUntil = nil
 end
 
+-- A cast's own interrupted / failed event. Not for a channel: during one
+-- these are about another attempt (its spell pressed again, which fails on
+-- the global cooldown while the channel runs on), and a channel has no cast
+-- GUID to tell the two apart by (the spell is the same). A channel's
+-- interrupt comes with its stop, below. Blizzard's cast bar: the same.
+local function CastFailed(item, reason, guid, spellID)
+    if item.channel then return end
+    ShowInterrupted(item, reason, guid, spellID)
+end
+
+-- A cast's stop: not a channel's (that has its own), nor another cast's (an
+-- earlier one's stop, coming after this one's start).
+local function CastStopped(item, stop, guid)
+    if item.channel then return end
+    guid = Known(guid)
+    if guid and item.guid and guid ~= item.guid then return end
+    stop()
+end
+
 -- A channel's stop: interrupted when it says who interrupted it (as
 -- Blizzard's cast bar reads it; that GUID may be secret: only its type is
--- looked at), then `stop`.
+-- looked at), then `stop`. Not while a cast is up (an earlier channel's).
 local function ChannelStopped(item, stop, guid, spellID, interruptedBy)
-    if item.channel and type(interruptedBy) ~= "nil" then
+    if not item.channel then return end
+    if type(interruptedBy) ~= "nil" then
         ShowInterrupted(item, INTERRUPTED or "Interrupted", guid, spellID)
     end
     stop()
@@ -379,19 +426,30 @@ local function CastDuration()
 end
 
 -- The latency zone: latency / cast time of the arc, from the end the next
--- cast queues at (the end for casts, the start for channels).
+-- cast queues at (the end for casts, the start for channels). A channel's
+-- is its queue zone: the spell queue window where that is longer.
 local function PlaceLatency()
+    cast.zoneAt, cast.zoneLit = nil, false
+    cast.timer:SetTextColor(1, 1, 1)
     local _, _, _, startMS, endMS = (cast.channel and UnitChannelInfo or UnitCastingInfo)("player")
     local _, _, _, latency = GetNetStats()
+    local zone = type(latency) == "number" and latency or 0
+    if cast.channel then
+        local ok, window = pcall(C_Spell.GetSpellQueueWindow or error)
+        zone = ok and type(window) == "number" and not Secret(window) and window - zone - QUEUE_MARGIN or 0
+    end
     if Secret(startMS) or Secret(endMS) or type(startMS) ~= "number" or type(endMS) ~= "number"
-        or endMS <= startMS or not latency or latency <= 0 then
+        or endMS <= startMS or zone <= 0 then
         cast.latency:Hide()
         return
     end
     -- That share of the fill's columns, from the right (or left) edge, the
     -- texture cropped to the same columns.
-    local share = math.min(1, latency / (endMS - startMS))
+    local share = math.min(1, zone / (endMS - startMS))
+    local color = cast.channel and QUEUE_COLOR or LATENCY_COLOR
     local t = cast.latency
+    t:SetVertexColor(color[1], color[2], color[3], color[4])
+    if cast.channel then cast.zoneAt = (endMS - zone) / 1000 end
     t:ClearAllPoints()
     if cast.channel then
         t:SetPoint("TOPLEFT")
@@ -458,11 +516,40 @@ local function UpdateTicks(channel, spellID)
     for i = count + 1, #marks do marks[i]:Hide() end
 end
 
+-- The spell's name under the arc, in its own colour.
+local function ShowName()
+    local name = (cast.channel and UnitChannelInfo or UnitCastingInfo)("player")
+    cast.name:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
+    if type(name) == "nil" then cast.name:SetText("") else cast.name:SetText(name) end
+end
+
+-- A channel of yours with ticks that ends well before its time right after
+-- a press of yours: cut short by that press. Said in the name's place, with
+-- the ticks it cost. (Moving, a kick, its target dying: no press before.)
+-- Called when the channel stops and when another cast starts over it (the
+-- two come in either order): cast.sentAt, the press, counts once.
+local function CheckClip()
+    if not (cast.casting and cast.channel and cast.tick and cast.endsAt and cast.sentAt) then return end
+    local now = GetTime()
+    local left = cast.endsAt - now
+    if left < CLIP_GRACE or now - cast.sentAt > CLIP_PRESS then return end
+    local early = cast.endsAt - cast.sentAt -- (the press, before the channel's end)
+    cast.sentAt = nil
+    local lost = math.max(1, math.ceil((left - CLIP_GRACE) / cast.tick))
+    cast.name:SetTextColor(CLIP_COLOR[1], CLIP_COLOR[2], CLIP_COLOR[3])
+    cast.name:SetText(lost == 1 and CLIP_ONE:format(early) or CLIP_MORE:format(early, lost))
+    cast.timer:SetText("")
+    cast.noteUntil = now + CLIP_HOLD
+    cast.wanted, cast.holdUntil = 1, cast.noteUntil -- (in view that long, with nothing cast after it)
+end
+
 local function StartCast(channel, guid, spellID)
     ClearInterrupted(cast)
     cast.channel = channel
+    cast.tick = channel and TickInterval(spellID) or nil
     local _, _, _, _, endMS = (channel and UnitChannelInfo or UnitCastingInfo)("player")
     cast.guid, cast.spellID, cast.endsAt, cast.stoppedAt = Known(guid), Known(spellID), CastEnd(endMS), nil
+    cast.goneAt = nil
     local duration = CastDuration()
     if not duration then return end
     local direction = Enum.StatusBarTimerDirection
@@ -470,8 +557,9 @@ local function StartCast(channel, guid, spellID)
         direction and (channel and direction.RemainingTime or direction.ElapsedTime))
     local color = channel and CHANNEL_COLOR or CAST_COLOR
     cast.bar:SetStatusBarColor(color[1], color[2], color[3])
-    local name, _, texture = (channel and UnitChannelInfo or UnitCastingInfo)("player")
-    if type(name) == "nil" then cast.name:SetText("") else cast.name:SetText(name) end
+    local _, _, texture = (channel and UnitChannelInfo or UnitCastingInfo)("player")
+    if cast.noteUntil and GetTime() >= cast.noteUntil then cast.noteUntil = nil end
+    if not cast.noteUntil then ShowName() end
     if not pcall(cast.icon.SetTexture, cast.icon, texture) then cast.icon:SetTexture(nil) end
     PlaceLatency()
     UpdateTicks(channel, spellID)
@@ -479,20 +567,53 @@ local function StartCast(channel, guid, spellID)
     cast.wanted = 1
 end
 
+-- After a stop, the next frame: a cast or channel of yours that in fact
+-- still runs (a channel started again, the old one's stop coming after the
+-- new one's start) is shown again.
+local looking = false
+local function LookAgain()
+    looking = false
+    if cast.casting then return end
+    local channel = { UnitChannelInfo("player") }
+    if type(channel[1]) ~= "nil" then return StartCast(true, nil, channel[8]) end
+    local casting = { UnitCastingInfo("player") }
+    if type(casting[1]) ~= "nil" then return StartCast(false, casting[7], casting[9]) end
+end
+
 local function StopCast()
     UpdateTicks(false)
     cast.casting = false
     cast.stoppedAt = GetTime()
     if not cast.holdUntil then cast.wanted = 0 end
+    if not looking then
+        looking = true
+        C_Timer.After(0, function() ns.safecall(LookAgain) end)
+    end
 end
 
 -- Time left, while casting.
 local sinceTimer = 0
 local function UpdateCastTimer(elapsed)
     if not cast.casting then return end
+    if cast.zoneAt and not cast.zoneLit and GetTime() >= cast.zoneAt then -- (every frame: to the moment)
+        cast.zoneLit = true
+        cast.latency:SetVertexColor(QUEUE_LIT[1], QUEUE_LIT[2], QUEUE_LIT[3], QUEUE_LIT[4])
+        cast.timer:SetTextColor(QUEUE_TIMER[1], QUEUE_TIMER[2], QUEUE_TIMER[3])
+    end
     sinceTimer = sinceTimer + elapsed
     if sinceTimer < TIMER_INTERVAL then return end
     sinceTimer = 0
+    -- Nothing of yours runs any more, and no stop came for it: over.
+    if type(((cast.channel and UnitChannelInfo or UnitCastingInfo)("player"))) == "nil" then
+        cast.goneAt = cast.goneAt or GetTime()
+        if GetTime() - cast.goneAt >= GONE_AFTER then return StopCast() end
+    else
+        cast.goneAt = nil
+    end
+    if cast.noteUntil and GetTime() >= cast.noteUntil then
+        cast.noteUntil = nil
+        ShowName()
+    end
     local duration = CastDuration()
     if duration and duration.GetRemainingDuration then
         cast.timer:SetFormattedText("%.1f", duration:GetRemainingDuration())
@@ -518,18 +639,26 @@ A.AddPart({
         ns:On("PLAYER_TARGET_CHANGED", CheckTargetCast)
         -- (fn gets the event's cast GUID and spell ID)
         local function IfPlayer(fn) return function(_, unit, ...) if unit == "player" then fn(...) end end end
-        ns:On("UNIT_SPELLCAST_START", IfPlayer(function(guid, id) StartCast(false, guid, id) end))
+        -- (a new cast: over a channel still up, it cut that short)
+        local function Began(channel, guid, id)
+            CheckClip()
+            cast.sentAt = nil
+            StartCast(channel, guid, id)
+        end
+        ns:On("UNIT_SPELLCAST_SENT", function(_, unit) if unit == "player" then cast.sentAt = GetTime() end end)
+        ns:On("UNIT_SPELLCAST_START", IfPlayer(function(guid, id) Began(false, guid, id) end))
         ns:On("UNIT_SPELLCAST_DELAYED", IfPlayer(function(guid, id) StartCast(false, guid, id) end))
-        ns:On("UNIT_SPELLCAST_CHANNEL_START", IfPlayer(function(guid, id) StartCast(true, guid, id) end))
+        ns:On("UNIT_SPELLCAST_CHANNEL_START", IfPlayer(function(guid, id) Began(true, guid, id) end))
         ns:On("UNIT_SPELLCAST_CHANNEL_UPDATE", IfPlayer(function(guid, id) StartCast(true, guid, id) end))
-        ns:On("UNIT_SPELLCAST_STOP", IfPlayer(StopCast))
+        ns:On("UNIT_SPELLCAST_STOP", IfPlayer(function(guid) CastStopped(cast, StopCast, guid) end))
         ns:On("UNIT_SPELLCAST_CHANNEL_STOP", IfPlayer(function(guid, id, interruptedBy)
+            if type(interruptedBy) == "nil" then CheckClip() end
             ChannelStopped(cast, StopCast, guid, id, interruptedBy)
         end))
         ns:On("UNIT_SPELLCAST_INTERRUPTED", IfPlayer(function(guid, id)
-            ShowInterrupted(cast, INTERRUPTED or "Interrupted", guid, id)
+            CastFailed(cast, INTERRUPTED or "Interrupted", guid, id)
         end))
-        ns:On("UNIT_SPELLCAST_FAILED", IfPlayer(function(guid, id) ShowInterrupted(cast, FAILED or "Failed", guid, id) end))
+        ns:On("UNIT_SPELLCAST_FAILED", IfPlayer(function(guid, id) CastFailed(cast, FAILED or "Failed", guid, id) end))
         -- Your target's casts.
         local function IfTarget(fn) return function(_, unit, ...) if unit == "target" then fn(...) end end end
         ns:On("UNIT_SPELLCAST_START", IfTarget(function(guid, id) StartTargetCast(false, guid, id) end))
@@ -538,13 +667,13 @@ A.AddPart({
         ns:On("UNIT_SPELLCAST_CHANNEL_UPDATE", IfTarget(function(guid, id) StartTargetCast(true, guid, id) end))
         ns:On("UNIT_SPELLCAST_INTERRUPTIBLE", IfTarget(CheckTargetCast))
         ns:On("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", IfTarget(CheckTargetCast))
-        ns:On("UNIT_SPELLCAST_STOP", IfTarget(StopTargetCast))
+        ns:On("UNIT_SPELLCAST_STOP", IfTarget(function(guid) CastStopped(tcast, StopTargetCast, guid) end))
         ns:On("UNIT_SPELLCAST_CHANNEL_STOP", IfTarget(function(guid, id, interruptedBy)
             ChannelStopped(tcast, StopTargetCast, guid, id, interruptedBy)
         end))
         ns:On("UNIT_SPELLCAST_INTERRUPTED", IfTarget(function(guid, id)
-            ShowInterrupted(tcast, INTERRUPTED or "Interrupted", guid, id)
+            CastFailed(tcast, INTERRUPTED or "Interrupted", guid, id)
         end))
-        ns:On("UNIT_SPELLCAST_FAILED", IfTarget(function(guid, id) ShowInterrupted(tcast, FAILED or "Failed", guid, id) end))
+        ns:On("UNIT_SPELLCAST_FAILED", IfTarget(function(guid, id) CastFailed(tcast, FAILED or "Failed", guid, id) end))
     end,
 })

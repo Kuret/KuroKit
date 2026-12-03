@@ -1,11 +1,14 @@
--- Arc HUD part: debuffs.
---   your target's   Blizzard's target frame debuffs (yours and the mob's
---                   own, the game's filter) in a column just outside the
---                   target arc, from below its level badge (as the Essential
---                   cooldowns on your side), slightly larger, the mob's buffs
---                   left out, while the arc shows, fading with it; back on
---                   the target frame as Blizzard has them when the frame is
---                   (pop out, Edit Mode)
+-- Arc HUD part: your target's auras, new debuffs on you.
+--   your target's   Blizzard's target frame auras (the game's filter) in
+--                   columns just outside the target arc, from below its
+--                   level badge (as the Essential cooldowns on your side),
+--                   slightly larger, while the arc shows, fading with it;
+--                   back on the target frame as Blizzard has them when the
+--                   frame is (pop out, Edit Mode). In Blizzard's order: an
+--                   enemy's debuffs nearest the arc, its buffs from the next
+--                   column on (one you can steal or purge in the game's
+--                   glowing border); a friend's buffs first, then its
+--                   debuffs. The target's cast bar sits above them (Cast.lua).
 --   on you          a new debuff on you pops its icon in big to the right of
 --                   your character with a red glow, then fades (away from
 --                   the cooldown pulses above you and the shield arc on the
@@ -15,7 +18,8 @@
 -- How: the target frame's aura icons are locked against addons on this
 -- client (forbidden objects), their container isn't: it moves as a whole
 -- with its own layout, which takes settings (the container's public
--- setters): a vertical flow makes it a column. Blizzard re-anchors it on
+-- setters): a vertical flow makes it columns (its two groups, buffs and
+-- debuffs, each start a new one). Blizzard re-anchors it on
 -- every aura change (TargetFrame:AnchorAuraContainer) and re-configures it
 -- on target changes (ConfigureAuraContainer): post-hooks record Blizzard's
 -- anchor and settings (to put them back) and re-apply ours. (Aura data
@@ -30,9 +34,9 @@ local _, ns = ...
 local A = ns.ArcHUD
 local T, sides, Secret, Editing = A.T, A.sides, A.Secret, A.Editing
 
-local COLUMN_X = 3              -- the debuff column's left edge, right of the target arc's frame
+local COLUMN_X = 3              -- the first aura column's left edge, right of the target arc's frame
 local COLUMN_START = -0.33      -- its top: this share of the arc's half angle (negative: above the middle)
-local COLUMN_H = 118            -- its height (UI units): then a second column
+local COLUMN_H = 118            -- its height (UI units): then the next column
 local SMALL_SIZE, LARGE_SIZE = 20, 24 -- icon sizes (others' / yours; Blizzard's 17 / 21)
 local ALERT_X, ALERT_Y = 92, 10 -- the debuff alert, from the HUD's centre (your character)
 local ALERT_SIZE, ALERT_HOLD = 40, 0.9
@@ -50,14 +54,12 @@ local onArc = false
 local shownAlpha
 
 -- The container's layout settings ours change: { getter, setter, ours }.
--- On the arc: a column (vertical flow), as tall as the rail, larger icons,
--- debuffs only (the mob's buffs: max 0).
+-- On the arc: columns (vertical flow), as tall as the rail, larger icons.
 local LAYOUT = {
     { "GetFlowLayoutAxis", "SetFlowLayoutAxis", AnchorUtil and AnchorUtil.FlowLayoutAxis and AnchorUtil.FlowLayoutAxis.Vertical },
     { "GetFlowLayoutMaximumLineSize", "SetFlowLayoutMaximumLineSize", COLUMN_H },
     { "GetConstrainedFlowLayoutLineSize", "SetConstrainedFlowLayoutLineSize", COLUMN_H },
     { "GetNumConstrainedFlowLayoutLines", "SetNumConstrainedFlowLayoutLines", 0 },
-    { "GetMaxBuffs", "SetMaxBuffs", 0 },
     { "GetSmallAuraSize", "SetSmallAuraSize", SMALL_SIZE },
     { "GetLargeAuraSize", "SetLargeAuraSize", LARGE_SIZE },
 }
@@ -77,7 +79,7 @@ local function ApplyLayout(values)
     end
 end
 
--- The column's top left: just outside the arc's outer edge, from the rail's
+-- The columns' top left: just outside the arc's outer edge, from the rail's
 -- start (below the level badge), as the Essential cooldowns on your side.
 local function PlaceOnArc()
     local angle = A.ARC_HALF * COLUMN_START

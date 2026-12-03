@@ -246,6 +246,13 @@ local function Parts(kind)
 end
 
 local skins = {}    -- [kind] = { parts, portraitBorder, ... }
+
+-- A skinned frame's block (portrait and bars), for what stands beside it
+-- (Heal Hints' own grid); nil without the skin.
+function ns.UnitFramePlate(kind)
+    local skin = skins[kind]
+    return skin and skin.plate
+end
 local placing = false
 
 -- Portrait, bars, name and level (protected frames: out of combat).
@@ -748,6 +755,13 @@ local function Skin(kind)
     Build(skin)
     Layout(skin)
     Refresh(skin)
+end
+
+-- A skinned frame's own health bar (the one in view), for marks other
+-- modules put on it; nil while that frame isn't skinned.
+function ns.OwnHealthBar(kind)
+    local skin = skins[kind]
+    return skin and skin.healthBar
 end
 
 ---------------------------------------------------------------------------

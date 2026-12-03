@@ -16,13 +16,19 @@
 -- the health text small at the bottom right, outlined.
 -- Blizzard's aggro border (a ring stretched over the frame) is replaced by
 -- the plate's own edge in the aggro colour.
+-- Cure alert: Blizzard's own dispel indicator (Options > Interface > Raid
+-- Frames), set once to "debuffs you can dispel", in the debuff's colour,
+-- pulsing, with the moving border. Blizzard draws it inside its protected
+-- aura display, so it also works in combat, where addons can't read a
+-- party member's debuffs. After that the game's settings decide.
 -- Cost: a few SetPoint calls per frame when Blizzard lays it out.
 local _, ns = ...
 
 local M = ns:NewModule("RaidFrames", {
     title = "Raid Frames",
     group = "Interface",
-    desc = "Raid-style party and raid frames in the same rounded bronze plate as the unit frames.",
+    desc = "Raid-style party and raid frames in the same rounded bronze plate as the unit frames. A frame pulses in "
+        .. "the debuff's colour when you can cure it.",
 })
 
 local PLATE_RING = 3       -- px from the frame edge to the bars: outline, bronze, rim
@@ -227,7 +233,27 @@ function M:OnSlash(args)
     end)
 end
 
+-- The cure alert (see the top), set once.
+local CURE_ALERT = {
+    raidFramesDispelIndicatorType = "1",             -- only what you can dispel
+    raidFramesDispelIndicatorOverlay = "1",          -- in the debuff's colour
+    raidFramesDispelIndicatorOverlayAnimation = "1", -- pulsing
+    raidFramesDispelIndicatorAnimatedBorder = "1",   -- with the moving border
+}
+
+local function SeedCureAlert()
+    if M.db.cureAlertSeeded then return end
+    ns:OutOfCombat(function()
+        M.db.cureAlertSeeded = true
+        for cvar, value in pairs(CURE_ALERT) do
+            local current = C_CVar.GetCVar(cvar)
+            if current ~= nil and current ~= value then C_CVar.SetCVar(cvar, value) end
+        end
+    end)
+end
+
 function M:OnEnable()
+    SeedCureAlert()
     if DefaultCompactUnitFrameSetup then hooksecurefunc("DefaultCompactUnitFrameSetup", SafeLayout) end
     if CompactUnitFrame_UpdateAll then hooksecurefunc("CompactUnitFrame_UpdateAll", SafeLayout) end
     if CompactUnitFrameUtil and CompactUnitFrameUtil.ApplyConfig then

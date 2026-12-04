@@ -24,8 +24,23 @@
 -- that isn't explored yet is dimmed through a mask of its shape
 -- (Data/MapFog.lua, tools/make_map_fog.py). Inside: a cave or underground
 -- city is the game's own minimap pictures of its rooms, each at its place
--- and turned as it lies (Data/MinimapInside.lua), over the land, which is
--- dimmed under it; it comes up as it gets large enough in the view.
+-- and turned as it lies (Data/MinimapInside.lua), over the land; it comes
+-- up as it gets large enough in the view. Each picture has a soft shade
+-- round it: the picture again, black and a little larger, under them all.
+-- (A dark box over a place's whole extent hid too much of the map.)
+-- Names: the painted maps have theirs painted in, this one writes them. A
+-- continent's and a zone's name come from its map; an area's (a village, a
+-- lake, a camp) from the explored-area piece that is it, whose area the
+-- game names (the IDs in Data/MapFog.lua). They are text in a frame over
+-- the view, not in the canvas, so they keep their size at every zoom; each
+-- comes up as what it names gets large enough in the view, a map's goes
+-- again as the names on it take over, and of two that would touch only the
+-- one that goes first is written. Under a zone's name its levels (the game's
+-- own, or where it gives none, the levels its areas are explored at, from
+-- Data/MapFog.lua), in the colour Blizzard's label gives them for your level. Blizzard pans the
+-- map in the scroll container's OnUpdate, which can run after ours: the
+-- names are put in place after that one too, or they'd trail a drag by a
+-- frame.
 -- The continents lie where the world's map (Azeroth) has them: each one's
 -- yards are turned into one frame, the first continent's, by where the game
 -- puts two of its points on that map.
@@ -72,9 +87,23 @@ for _, place in ipairs(ns.MinimapInside or {}) do
 end
 local FOG = { 0.01, 0.03, 0.06, 0.5 } -- over land that isn't explored: its colour and how much of it
 -- A cave or city shows from this many view units across, wholly from this many, and only from this zoom on,
--- wholly from that (closer than a zone fitted to the view); the land over it gets this dark.
-local INSIDE_FROM, INSIDE_FULL, INSIDE_DIM = 110, 200, 0.6
-local INSIDE_NEAR, INSIDE_NEAREST = 0.42, 0.6
+-- wholly from that (about twice as close as a zone fitted to the view).
+local INSIDE_FROM, INSIDE_FULL = 90, 160
+local INSIDE_NEAR, INSIDE_NEAREST = 0.6, 0.85
+-- The shade round a picture: the picture in black this many yards larger on every side, this strong.
+local INSIDE_SHADE = { { 5, 0.3 }, { 13, 0.18 } }
+-- Names: each kind's text size and colour. One shows once what it names is `from` of the view's height across,
+-- wholly from `full`; a map's goes again from `till` on, wholly by `gone` (a continent's map is 1.4 of the
+-- view's height across when the world is fitted, a zone's 1.5 when it is). Of two that would touch, the lower
+-- `rank` stays, then the larger thing.
+local NAMES = {
+    land = { rank = 1, size = 22, from = 0, full = 0.01, till = 1.9, gone = 2.6, color = { 1, 0.84, 0.5 } },
+    zone = { rank = 2, size = 15, from = 0.045, full = 0.065, till = 0.9, gone = 1.25, color = { 1, 0.9, 0.66 } },
+    area = { rank = 3, size = 11, from = 0.11, full = 0.16, color = { 0.94, 0.92, 0.86 } },
+    levels = { size = 12, color = { 1, 0.82, 0 } }, -- (a zone's levels, under its name: coloured as they are)
+}
+local NAME_DIM = 0.55   -- the name of an area that isn't explored: this much of it
+local NAME_GAP = 5      -- names stay this far apart
 local LEVEL_TYPE = "PIN_FRAME_LEVEL_MAP_EXPLORATION" -- the layer goes one over this
 local LEVEL_FALLBACK = 2003
 local SEA = { 0.01, 0.02, 0.025 } -- the tiles' deep sea (nearly black), behind them when the sea's data is missing
@@ -95,10 +124,20 @@ local fogs = {}         -- the fog's textures up
 local spareFogs = {}    -- and those not in use
 local fogStale = true   -- what is explored may have changed
 local inner             -- a frame over the layer, for caves and cities
-local insides = {}      -- place (its number in ns.MinimapInside) -> its textures, once it has shown: the
-                        -- pictures, and `dim` (the dark over the land)
+local insides = {}      -- place (its number in ns.MinimapInside) -> its pictures' textures, once it has shown,
+                        -- and `shade`: for each kind of shade, the pictures again
 local seen = { stamp = 0 } -- the view the places inside were last looked at for
 local spareTints = {}   -- textures for those, not in use
+local known = {}        -- zone map -> its explored-area pieces that are explored ("x:y" -> true)
+local knownStamp = 0    -- counts up as that is read again
+local names             -- a frame over the view, for the names
+local nameFont          -- their font's file
+local rulers = {}       -- kind of name -> a text of it out of sight, to measure with
+local nameLists = {}    -- outermost map -> its names (below)
+local namesUp = {}      -- the names written now
+local spareNames = {}   -- texts not in use
+local boxes = {}        -- where names are written this pass: { x, y, half its width, half its height }
+local named = { pass = 0 } -- the view the names were last written for
 local highlight         -- Blizzard's texture that lights the map under the cursor, false: none
 local rects = {}        -- map -> its place in the world (below), false: none
 local world             -- the world's map and its continents (below), false: none
@@ -512,8 +551,10 @@ local function HideFog()
 end
 
 local function HideInside(parts)
-    parts.dim:Hide()
     for _, tex in ipairs(parts) do tex:Hide() end
+    for _, shades in ipairs(parts.shade) do
+        for _, tex in ipairs(shades) do tex:Hide() end
+    end
     parts.on = false
 end
 
@@ -572,6 +613,7 @@ end
 local function PlaceFog(rect, width, height)
     HideFog()
     fogStale = false
+    knownStamp = knownStamp + 1
     local data = ns.MapFog
     if not (data and C_Map.GetMapArtID and C_MapExplorationInfo and C_MapExplorationInfo.GetExploredMapTextures) then
         return
@@ -584,6 +626,7 @@ local function PlaceFog(rect, width, height)
             for _, piece in ipairs(C_MapExplorationInfo.GetExploredMapTextures(zone.id) or {}) do
                 explored[piece.offsetX .. ":" .. piece.offsetY] = true
             end
+            known[zone.id] = explored
             -- (a mask pixel of the zone's map in yards)
             local across, down = scale / zone.artW * zone.wide, scale / zone.artH * zone.high
             for key, at in pairs(pieces) do
@@ -607,22 +650,32 @@ local function PlaceFog(rect, width, height)
     end
 end
 
--- A place inside: the dark over the land, and its pictures (each a square about the picture, turned as the
--- place lies; past the picture there is nothing), the lowest floor under the ones above it.
+-- A place inside: its pictures (each a square about the picture, turned as the place lies; past the picture
+-- there is nothing), the lowest floor under the ones above it.
 local function BuildInside(place)
-    local parts = { dim = inner:CreateTexture(nil, "BACKGROUND") }
-    parts.dim:SetColorTexture(0, 0, 0)
+    local parts = { shade = {} }
     local list = place[6]
     local count = #list / 7
-    for i = 1, count do
+    local function Picture(i, level, sub)
         local at = (i - 1) * 7
-        local tex = inner:CreateTexture(nil, "ARTWORK", nil, math.min(7, math.floor((i - 1) * 16 / count) - 8))
+        local tex = inner:CreateTexture(nil, level, nil, sub)
         tex:SetSnapToPixelGrid(false)
         tex:SetTexelSnappingBias(0)
         tex:SetTexture(list[at + 1], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE", "TRILINEAR")
         tex:SetTexCoord(0, list[at + 6], list[at + 7], 1)
         tex:SetRotation(list[at + 5])
-        parts[i] = tex
+        return tex
+    end
+    for i = 1, count do
+        parts[i] = Picture(i, "ARTWORK", math.min(7, math.floor((i - 1) * 16 / count) - 8))
+    end
+    for kind in ipairs(INSIDE_SHADE) do
+        parts.shade[kind] = {}
+        for i = 1, count do
+            local tex = Picture(i, "BACKGROUND")
+            tex:SetVertexColor(0, 0, 0)
+            parts.shade[kind][i] = tex
+        end
     end
     return parts
 end
@@ -659,19 +712,27 @@ local function UpdateInside(rect)
                 end
                 if parts.stamp ~= seen.stamp then
                     parts.stamp = seen.stamp
-                    PlaceBox(parts.dim, rect, width, height, top, left, top - bottom, left - right)
                     for i, tex in ipairs(parts) do
                         local at = (i - 1) * 7
                         local high, wide = place[6][at + 4] * frame.nk, place[6][at + 4] * frame.wk
-                        PlaceBox(tex, rect, width, height, frame.n0 + frame.nk * place[6][at + 2] + high / 2,
-                            frame.w0 + frame.wk * place[6][at + 3] + wide / 2, high, wide)
+                        local middleN = frame.n0 + frame.nk * place[6][at + 2]
+                        local middleW = frame.w0 + frame.wk * place[6][at + 3]
+                        PlaceBox(tex, rect, width, height, middleN + high / 2, middleW + wide / 2, high, wide)
+                        for kind, shade in ipairs(INSIDE_SHADE) do
+                            PlaceBox(parts.shade[kind][i], rect, width, height, middleN + high / 2 + shade[1],
+                                middleW + wide / 2 + shade[1], high + 2 * shade[1], wide + 2 * shade[1])
+                        end
                     end
                 end
-                parts.dim:SetAlpha(alpha * INSIDE_DIM)
-                parts.dim:Show()
                 for _, tex in ipairs(parts) do
                     tex:SetAlpha(alpha)
                     tex:Show()
+                end
+                for kind, shade in ipairs(INSIDE_SHADE) do
+                    for _, tex in ipairs(parts.shade[kind]) do
+                        tex:SetAlpha(alpha * shade[2])
+                        tex:Show()
+                    end
                 end
                 parts.on = true
             end
@@ -757,6 +818,208 @@ local function UpdateTiles(rect)
 end
 
 ---------------------------------------------------------------------------
+-- Names
+---------------------------------------------------------------------------
+-- The names under an outermost map, those that stay when two would touch first: { kind, text, north, west
+-- (where its middle goes), wide (what it names, in yards), and an area's zone and key (its piece) }.
+local function Names(top)
+    local list = nameLists[top]
+    if list then return list end
+    list = {}
+    local data, maps = ns.MapFog, {}
+    for _, zone in ipairs(Under(top)) do
+        local info = C_Map.GetMapInfo(zone.id)
+        local pieces = data and C_Map.GetMapArtID and data[C_Map.GetMapArtID(zone.id) or 0]
+        local north, west = zone.north - zone.high / 2, zone.west - zone.wide / 2
+        if pieces then
+            -- (a mask pixel of the zone's map in yards)
+            local across, down = data.scale / zone.artW * zone.wide, data.scale / zone.artH * zone.high
+            local sumAcross, sumDown, sum, best = 0, 0, 0, {}
+            for key, at in pairs(pieces) do
+                local size = at[10]
+                if size then
+                    sumAcross, sumDown, sum = sumAcross + at[8] * size, sumDown + at[9] * size, sum + size
+                    local name
+                    for i = 11, #at do name = name or (C_Map.GetAreaInfo and C_Map.GetAreaInfo(at[i])) end
+                    -- (an area in several pieces: its name on the largest)
+                    if name and name ~= "" and not (best[name] and best[name].size >= size) then
+                        best[name] = { kind = "area", text = name, size = size, zone = zone.id, key = key,
+                            north = zone.north - at[9] * down, west = zone.west - at[8] * across,
+                            wide = math.sqrt(size) * across }
+                    end
+                end
+            end
+            for _, name in pairs(best) do list[#list + 1] = name end
+            -- (a zone's name over the middle of its land, which isn't the middle of its map)
+            if sum > 0 then north, west = zone.north - sumDown / sum * down, zone.west - sumAcross / sum * across end
+        end
+        if info and info.name and info.name ~= "" then
+            maps[info.name] = true
+            local name = { kind = info.mapType == Enum.UIMapType.Continent and "land" or "zone",
+                text = info.name, north = north, west = west, wide = zone.wide }
+            -- (its levels: the game's, or where it gives none, those of the zone's areas)
+            local low, high
+            if C_Map.GetMapLevels then low, high = C_Map.GetMapLevels(zone.id) end
+            if not (type(low) == "number" and type(high) == "number" and low > 0 and high > 0) then
+                local range = data and data.levels and C_Map.GetMapArtID
+                    and data.levels[C_Map.GetMapArtID(zone.id) or 0]
+                low, high = range and range[1], range and range[2]
+            end
+            if name.kind == "zone" and low and high then
+                name.low, name.high = low, high
+                name.levels = low == high and tostring(high) or (low .. "-" .. high)
+            end
+            list[#list + 1] = name
+        end
+    end
+    -- (an area named as a map is, a city: the map's name does)
+    for i = #list, 1, -1 do
+        if list[i].kind == "area" and maps[list[i].text] then table.remove(list, i) end
+    end
+    table.sort(list, function(a, b)
+        local rankA, rankB = NAMES[a.kind].rank, NAMES[b.kind].rank
+        if rankA ~= rankB then return rankA < rankB end
+        if a.wide ~= b.wide then return a.wide > b.wide end
+        return a.text < b.text
+    end)
+    nameLists[top] = list
+    return list
+end
+
+local function Styled(fs, kind)
+    if fs.kind == kind then return fs end
+    local style = NAMES[kind]
+    fs.kind = kind
+    fs:SetFont(nameFont, style.size, "OUTLINE")
+    fs:SetTextColor(style.color[1], style.color[2], style.color[3])
+    return fs
+end
+
+local function NewName()
+    local fs = names:CreateFontString(nil, "OVERLAY")
+    fs:SetShadowColor(0, 0, 0, 0.9)
+    fs:SetShadowOffset(1, -1)
+    return fs
+end
+
+-- A text's width in a kind of name's font.
+local function Width(kind, text)
+    local ruler = rulers[kind]
+    if not ruler then
+        ruler = Styled(NewName(), kind)
+        ruler:Hide()
+        rulers[kind] = ruler
+    end
+    ruler:SetText(text)
+    return ruler:GetStringWidth()
+end
+
+-- A zone's levels in the colour Blizzard's label gives them: by how they stand to yours.
+local function LevelColor(low, high)
+    local mine = UnitLevel("player") or 1
+    local color
+    if mine < low then
+        color = GetQuestDifficultyColor and GetQuestDifficultyColor(low)
+    elseif mine > high then
+        color = GetQuestDifficultyColor and GetQuestDifficultyColor(math.max(1, high - 2))
+    else
+        color = QuestDifficultyColors and QuestDifficultyColors.difficult
+    end
+    if not color then return 1, 0.82, 0 end
+    return color.r, color.g, color.b
+end
+
+-- The names in view: each at its place, as strong as its size in the view makes it, unless one that goes
+-- first is in its way.
+local function UpdateNames(rect)
+    local north, west, zoom = View(rect)
+    local halfW, halfH = sc:GetWidth() / 2, sc:GetHeight() / 2
+    if named.top == rect.top and named.north == north and named.west == west and named.zoom == zoom
+        and named.k == rect.k and named.halfW == halfW and named.halfH == halfH and named.known == knownStamp then
+        return
+    end
+    named.top, named.north, named.west, named.zoom, named.k = rect.top, north, west, zoom, rect.k
+    named.halfW, named.halfH, named.known = halfW, halfH, knownStamp
+    named.pass = named.pass + 1
+    local count = 0
+    for _, name in ipairs(Names(rect.top)) do
+        local style = NAMES[name.kind]
+        local size = name.wide * zoom / (2 * halfH)
+        local alpha = math.min(1, (size - style.from) / (style.full - style.from))
+        if style.gone then alpha = math.min(alpha, (style.gone - size) / (style.gone - style.till)) end
+        -- (right of the view's middle, and below it)
+        local x, y = (west - name.west) * zoom, (north - name.north) * zoom * rect.k
+        if alpha > 0 and math.abs(y) < halfH and math.abs(x) < halfW then
+            if not name.half then
+                name.half = Width(name.kind, name.text) / 2 + NAME_GAP
+                if name.levels then
+                    name.half = math.max(name.half, Width("levels", name.levels) / 2 + NAME_GAP)
+                end
+            end
+            -- (with its levels under it a name is that much taller, and its middle half of that lower)
+            local below = name.levels and NAMES.levels.size + 1 or 0
+            local half, tall, middle = name.half, (style.size + below) / 2 + NAME_GAP, y + below / 2
+            local free = true
+            for i = 1, count do
+                local box = boxes[i]
+                if math.abs(x - box[1]) < half + box[3] and math.abs(middle - box[2]) < tall + box[4] then
+                    free = false
+                    break
+                end
+            end
+            if free then
+                count = count + 1
+                local box = boxes[count]
+                if not box then
+                    box = {}
+                    boxes[count] = box
+                end
+                box[1], box[2], box[3], box[4] = x, middle, half, tall
+                local fs = name.fs
+                if not fs then
+                    fs = Styled(table.remove(spareNames) or NewName(), name.kind)
+                    fs:SetText(name.text)
+                    fs:Show()
+                    name.fs = fs
+                    namesUp[#namesUp + 1] = name
+                    if name.levels then
+                        local sub = Styled(table.remove(spareNames) or NewName(), "levels")
+                        sub:SetText(name.levels)
+                        sub:SetTextColor(LevelColor(name.low, name.high))
+                        sub:Show()
+                        name.sub = sub
+                    end
+                end
+                local clear = name.key and known[name.zone]
+                if clear and not clear[name.key] then alpha = alpha * NAME_DIM end
+                fs:SetPoint("CENTER", names, "CENTER", x, -y)
+                fs:SetAlpha(alpha)
+                if name.sub then
+                    name.sub:SetPoint("CENTER", names, "CENTER", x, -(y + (style.size + NAMES.levels.size) / 2 + 1))
+                    name.sub:SetAlpha(alpha)
+                end
+                name.pass = named.pass
+            end
+        end
+    end
+    for i = #namesUp, 1, -1 do
+        local name = namesUp[i]
+        if name.pass ~= named.pass then
+            name.fs:Hide()
+            spareNames[#spareNames + 1] = name.fs
+            name.fs = nil
+            if name.sub then
+                name.sub:Hide()
+                spareNames[#spareNames + 1] = name.sub
+                name.sub = nil
+            end
+            namesUp[i] = namesUp[#namesUp]
+            namesUp[#namesUp] = nil
+        end
+    end
+end
+
+---------------------------------------------------------------------------
 -- Each frame the map is open
 ---------------------------------------------------------------------------
 local function Update(elapsed)
@@ -767,10 +1030,12 @@ local function Update(elapsed)
             Highlight(true)
         end
         sea:Hide()
+        names:Hide()
         anim, drag = nil, nil
         return
     end
     sea:Show()
+    names:Show()
     if not InCombatLockdown() then
         local button = sc.mouseButtonInfo and sc.mouseButtonInfo.LeftButton
         local dragging = FollowDrag(rect, button)
@@ -791,6 +1056,7 @@ local function Update(elapsed)
     end
     UpdateTiles(rect)
     UpdateInside(rect)
+    UpdateNames(rect)
 end
 
 local function Build()
@@ -806,6 +1072,19 @@ local function Build()
     inner:SetAllPoints(layer)
     inner:SetFrameLevel(layer:GetFrameLevel() + 1)
     inner:EnableMouse(false)
+    -- The names: over the view, so the canvas's zoom doesn't size them; cut off at its edge.
+    names = CreateFrame("Frame", nil, sc)
+    names:SetAllPoints(sc)
+    names:SetFrameLevel(inner:GetFrameLevel() + 1)
+    names:SetClipsChildren(true)
+    names:EnableMouse(false)
+    names:Hide()
+    nameFont = GameFontNormal:GetFont()
+    -- (after Blizzard's own panning this frame, whichever of the two runs first)
+    sc:HookScript("OnUpdate", function()
+        local rect = names:IsShown() and Rect(map:GetMapID())
+        if rect then ns.safecall(UpdateNames, rect) end
+    end)
     -- (what is explored can change while the map is closed)
     layer:SetScript("OnShow", function() fogStale = true end)
     ns:On("MAP_EXPLORATION_UPDATED", function() fogStale = true end)
@@ -841,7 +1120,8 @@ function M:OnSlash()
         info and tostring(info.mapType) or "?", shown, rect and "" or ": not a map with tiles"))
     local inside = 0
     for _, parts in pairs(insides) do inside = inside + (parts.on and 1 or 0) end
-    ns:Print(("  fog over %d explored-area pieces; %d caves or cities up"):format(#fogs, inside))
+    ns:Print(("  fog over %d explored-area pieces; %d caves or cities up; %d names written")
+        :format(#fogs, inside, #namesUp))
     ns:Print("  the world: " .. (World() and "" or "none, each continent by itself: ") .. tostring(worldNote))
     if not rect then return end
     local north, west, zoom = View(rect)

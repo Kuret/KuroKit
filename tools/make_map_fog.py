@@ -13,11 +13,19 @@ SCALE x SCALE of the zone map's (1002 x 668):
     the shapes there, so that pieces that overlap don't dim twice, and the
     fog of one that is explored leaves cleanly
   * the masks are put together on pages (white, the share as alpha)
+  * each piece is an area of the game's (a village, a lake, a camp): the
+    table says which (the area's ID; the game gives its name), and the
+    middle of the piece's share is where the Terrain Map writes that name
+  * a zone's levels: the game's table of areas (AreaTable) gives each area
+    the level it is explored at; a zone's run from the lowest to the highest
+    of the areas on its map (a zone that starts at level 5 or under is one
+    you start in: from 1)
 
 Which pieces a zone has (their sizes, places and file IDs, by the zone
 map's art ID) comes from the OpenMap addon's table of them (Data/Forever/
-Reveal.lua, made from the game's tables; MIT licence); the pictures are
-read from the game on this machine (tools/casc.py). No picture ends up in
+Reveal.lua, made from the game's tables; MIT licence); the pictures and the
+pieces' areas (the tables WorldMapOverlay and AreaTable) are read from the
+game on this machine (tools/casc.py, tools/wow_db2.py). No picture ends up in
 the output: only the shapes. Needs numpy and scipy in the tools' Python.
 
     tools/.venv/Scripts/python.exe -I tools/make_map_fog.py <game folder> <OpenMap folder>
@@ -33,9 +41,13 @@ from scipy import ndimage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import casc  # noqa: E402
+import wow_db2  # noqa: E402
 
 ART_W, ART_H = 1002, 668    # a zone map's art
 SCALE = 8                   # art pixels a mask pixel
+OVERLAYS = 1134579          # the game's table of explored-area pieces (WorldMapOverlay)
+AREAS = 1353545             # and of areas (AreaTable); its field 11 is the level an area is explored at
+STARTS = 5                  # a zone whose lowest area is this level or under starts at 1
 PAGE = 1024                 # a page's width; its height is the power of two that holds its masks
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON = os.path.join(HERE, "..", "KuroKit")
@@ -44,8 +56,11 @@ HEADER = """-- The Terrain Map's fog, made by tools/make_map_fog.py: run that ag
 --   ns.MapFog.scale: zone map pixels a mask pixel; ns.MapFog.pages: the textures (in Media) and their
 --   sizes: { name, width, height }
 --   ns.MapFog[zone map's art ID]["x:y"] = { page, its mask's left, top, width, height on the page, its
---     left, top on the zone's map in mask pixels }: the mask of the explored-area piece whose corner is at
---     (x, y) of the zone's map: where the land is dimmed while that piece isn't explored
+--     left, top on the zone's map in mask pixels, its middle there (across, down), its size (mask pixels of
+--     land), the IDs of the game's areas it is }: the mask of the explored-area piece whose corner is at
+--     (x, y) of the zone's map: where the land is dimmed while that piece isn't explored, and where the
+--     area's name goes
+--   ns.MapFog.levels[zone map's art ID] = { lowest, highest }: the levels of the zone's areas
 --
 -- Which pieces a zone has is taken from the OpenMap addon (%s),
 -- https://github.com/openmap-world/openmap, which is under this licence:
@@ -125,7 +140,8 @@ def write_tga(path, alpha):
 
 
 def zone_masks(game, pieces):
-    """{ (x, y): (left, top, mask) } in mask pixels for a zone's pieces [(w, h, x, y, [file IDs])]."""
+    """{ (x, y): (left, top, mask, middle across, middle down, size) } in mask pixels for a zone's pieces
+    [(w, h, x, y, [file IDs])]."""
     mh, mw = -(-ART_H // SCALE), -(-ART_W // SCALE)
     shapes = []
     for w, h, x, y, files in pieces:
@@ -152,7 +168,11 @@ def zone_masks(game, pieces):
         mask = np.rint(share * 255).astype(np.uint8)
         rows, cols = np.nonzero(mask.max(axis=1))[0], np.nonzero(mask.max(axis=0))[0]
         if len(rows):
-            out[(x, y)] = (int(cols[0]), int(rows[0]), mask[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1])
+            size = float(share.sum())
+            across = float((share.sum(axis=0) * (np.arange(mw) + 0.5)).sum() / size)
+            down = float((share.sum(axis=1) * (np.arange(mh) + 0.5)).sum() / size)
+            out[(x, y)] = (int(cols[0]), int(rows[0]), mask[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1],
+                           across, down, size)
     return out
 
 
@@ -165,6 +185,17 @@ def main():
     build = re.search(r"\(build ([0-9.]+)\)", text)
     origin = "%s, its table for game build %s" % (version.group(1) if version else "version unknown",
                                                   build.group(1) if build else "unknown")
+    # (a row of the table: its ID, the art's, the piece's width, height, left, top, four edges of where the
+    # cursor counts as over it, a condition, flags, its areas)
+    table = game.read(OVERLAYS)
+    assert table, "the table of explored-area pieces isn't on this machine"
+    areas = {}
+    for row in wow_db2.rows(table).values():
+        areas.setdefault((row[1], row[4], row[5]), [a for a in row[12] if a > 0])
+    # (some of the table of areas is locked, for what isn't out yet: the rest reads)
+    table = game.read(AREAS, gaps=True)
+    assert table, "the table of areas isn't on this machine"
+    explored_at = {area: row[11] for area, row in wow_db2.rows(table).items() if row[11] > 0}
     zones = {}
     for art, body in re.findall(r"^\t\[(\d+)\] = \{(.*)\},?\s*$", text, re.M):
         pieces = [(int(w), int(h), int(x), int(y), [int(f) for f in files.split(",")])
@@ -198,13 +229,28 @@ def main():
         write_tga(os.path.join(ADDON, "Media", "Fog%d.tga" % (i + 1)), page[:height])
         lines.append('        { "Fog%d", %d, %d },' % (i + 1, PAGE, height))
     lines.append("    },")
+    lines.append("    levels = {")
+    row = "       "
+    for art in sorted(zones):
+        levels = sorted(explored_at[area] for key in zones[art] for area in areas.get((art, key[0], key[1]), [])
+                        if area in explored_at)
+        if levels:
+            item = " [%d] = { %d, %d }," % (art, 1 if levels[0] <= STARTS else levels[0], levels[-1])
+            if len(row) + len(item) > 118:
+                lines.append(row)
+                row = "       "
+            row += item
+    lines += [row, "    },"]
+    named = 0
     for art in sorted(zones):
         lines.append("    [%d] = {" % art)
         row = "       "
         for key in sorted(zones[art]):
-            left, top, _ = zones[art][key]
-            item = ' ["%d:%d"] = { %s, %d, %d },' % (key[0], key[1], ", ".join(str(v) for v in places[(art, key)]),
-                                                     left, top)
+            left, top, _, across, down, size = zones[art][key]
+            item = ' ["%d:%d"] = { %s, %d, %d, %.1f, %.1f, %d%s },' % (
+                key[0], key[1], ", ".join(str(v) for v in places[(art, key)]), left, top, across, down,
+                round(size), "".join(", %d" % a for a in areas.get((art, key[0], key[1]), [])))
+            named += 1 if areas.get((art, key[0], key[1])) else 0
             if len(row) + len(item) > 118:
                 lines.append(row)
                 row = "       "
@@ -212,8 +258,8 @@ def main():
         lines += [row, "    },"]
     lines += ["}", ""]
     io.open(os.path.join(ADDON, "Data", "MapFog.lua"), "w", encoding="utf-8", newline="").write("\n".join(lines))
-    print("wrote Data/MapFog.lua: %d zones, %d pieces, %d pages %s"
-          % (len(zones), len(places), len(pages), [(PAGE, h) for _, h in pages]))
+    print("wrote Data/MapFog.lua: %d zones, %d pieces (%d with an area), %d pages %s"
+          % (len(zones), len(places), named, len(pages), [(PAGE, h) for _, h in pages]))
 
 
 main()

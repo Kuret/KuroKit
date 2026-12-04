@@ -3,6 +3,8 @@ install on this machine only: nothing is downloaded.
 
     game = casc.Game("<game folder>")       # the folder with .build.info in it
     data = game.read(208517)        # bytes, or None: not on this machine, or encrypted
+    data = game.read(1353545, gaps=True)    # with its encrypted pieces left as zeros (a table whose
+                                            # unreleased rows are locked: the rest of it reads)
 
 How the storage is laid out (from the public descriptions of the format):
   .build.info                 the build's key (a table, one row a product)
@@ -68,7 +70,7 @@ class Game:
                 pos += 18
         return index
 
-    def _stored(self, ekey):
+    def _stored(self, ekey, gaps=False):
         """A file by its stored key: unpacked bytes, or None."""
         at = self.index.get(ekey[:9])
         if not at:
@@ -79,7 +81,7 @@ class Game:
             f = io.open(os.path.join(self.data, "data", "data.%03d" % archive), "rb")
             self.archives[archive] = f
         f.seek(offset + 30)
-        return unpack(f.read(size - 30))
+        return unpack(f.read(size - 30), gaps)
 
     def _encoding(self):
         ekey = bytes.fromhex(self.config["encoding"][1])
@@ -101,12 +103,12 @@ class Game:
                 at += 22 + 16 * count
         self.encoding = table
 
-    def content(self, ckey):
+    def content(self, ckey, gaps=False):
         """A file by its content key: bytes, or None."""
         if self.encoding is None:
             self._encoding()
         ekey = self.encoding.get(ckey)
-        return self._stored(ekey) if ekey else None
+        return self._stored(ekey, gaps) if ekey else None
 
     def _root(self):
         d = self.content(bytes.fromhex(self.config["root"][0]))
@@ -142,34 +144,37 @@ class Game:
                     table[file_id] = d[keys + 16 * i:keys + 16 * i + 16]
         self.root = table
 
-    def read(self, file_id):
+    def read(self, file_id, gaps=False):
         if self.root is None:
             self._root()
         ckey = self.root.get(file_id)
-        return self.content(ckey) if ckey else None
+        return self.content(ckey, gaps) if ckey else None
 
 
-def unpack(d):
-    """A packed ("BLTE") file's bytes, or None when a piece of it is encrypted."""
+def unpack(d, gaps=False):
+    """A packed ("BLTE") file's bytes, or None when a piece of it is encrypted (with `gaps`: that piece as
+    zeros, when the file says how long it is)."""
     if d[:4] != b"BLTE":
         return None
     head = struct.unpack_from(">I", d, 4)[0]
     if head == 0:
-        pieces = [(len(d) - 8, 8)]
+        pieces = [(len(d) - 8, 8, None)]
     else:
         count = struct.unpack_from(">I", d, 8)[0] & 0xffffff
         pieces, at = [], head
         for i in range(count):
-            size = struct.unpack_from(">I", d, 12 + 24 * i)[0]
-            pieces.append((size, at))
+            size, whole = struct.unpack_from(">II", d, 12 + 24 * i)
+            pieces.append((size, at, whole))
             at += size
     out = []
-    for size, at in pieces:
+    for size, at, whole in pieces:
         kind, body = d[at:at + 1], d[at + 1:at + size]
         if kind == b"N":
             out.append(body)
         elif kind == b"Z":
             out.append(zlib.decompress(body))
+        elif gaps and whole is not None:
+            out.append(b"\0" * whole)
         else:
             return None
     return b"".join(out)

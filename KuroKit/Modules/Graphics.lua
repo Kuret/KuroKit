@@ -9,7 +9,31 @@
 -- Switching HDR on or off can leave colours scrambled until the render format
 -- changes, so after a toggle the format is briefly switched to 32-bit float
 -- and back to 16-bit float (the trick HDRTuner uses).
+--
+-- Loot sparkles (what the ForeverLootSparkles addon does): the game can put
+-- retail's sparkle on quest items lying in the world and on what else it
+-- marks as lootable for a quest, through a setting of its own that isn't in
+-- its menus (outlineModeShowLootEffectWhenDisabled; it shows while the
+-- Outline Mode graphics setting is off: the game draws one or the other).
+-- Picking a graphics preset switches it off again, so the choice is kept in
+-- KuroKit's settings and the game's setting put back to it at login and a
+-- moment after any game setting changed, out of combat. Which things
+-- sparkle is the game's to say.
+--
+-- Waypoint in the world: retail's marker in the world for where to go (the
+-- focused quest, or a pin put on the map), with the distance. The client has
+-- Blizzard's frame for it (SuperTrackedFrame) and works out where the marker
+-- stands and how far it is, but says its state is "none" (seen in game,
+-- build 1.60.1.71139: a place on screen, a distance of 279, state 0), and
+-- for that state the frame is clear. The game setting the guides name
+-- (showInGameNavigation) doesn't exist on this client. The frame takes
+-- another alpha for a state through a method of its own
+-- (SetTargetAlphaForState): with the option on, "none" is drawn in full
+-- wherever the game has a place on screen for it. The option is KuroKit's
+-- own setting; where the game setting does exist it is set along.
+-- Which quest is focused is the quest tracker's (Modules/QuestTracker.lua).
 local _, ns = ...
+local M
 
 local function CVarToggle(cvar)
     return function() return GetCVarBool(cvar) end,
@@ -17,6 +41,7 @@ local function CVarToggle(cvar)
 end
 
 local getSharpen, setSharpen = CVarToggle("ResampleAlwaysSharpen")
+local WAYPOINT = "showInGameNavigation"
 
 -- The world's brightest is HDRBrightness x HDRFactor, capped at
 -- HDRPeakBrightness (nits). Defaults tuned in game for the current monitor.
@@ -28,6 +53,47 @@ local FORMAT_FLOAT16, FORMAT_FLOAT32 = "2", "3"
 local function SetCVarIf(cvar, value)
     local current = GetCVar(cvar)
     if current ~= nil and current ~= value then SetCVar(cvar, value) end
+end
+
+local SPARKLE = "outlineModeShowLootEffectWhenDisabled"
+local sparkleDue = false
+
+local function Sparkle()
+    sparkleDue = false
+    if not (M and M.db and M.db.sparkles ~= nil) then return end
+    SetCVarIf(SPARKLE, M.db.sparkles and "1" or "0")
+end
+
+-- (only held on: switched off, the game's setting is written once and then left alone)
+local function SparkleSoon()
+    if sparkleDue or not (M and M.db and M.db.sparkles) then return end
+    sparkleDue = true
+    C_Timer.After(1, function() ns:OutOfCombat(Sparkle) end)
+end
+
+local function GetSparkle() return M.db.sparkles and true or false end
+
+local function SetSparkle(value)
+    M.db.sparkles = value and true or false
+    ns:OutOfCombat(Sparkle)
+end
+
+local function Waypoint()
+    if not (M and M.db) then return end
+    local on = M.db.waypoint ~= false
+    if GetCVar(WAYPOINT) ~= nil then SetCVarIf(WAYPOINT, on and "1" or "0") end
+    local frame = _G.SuperTrackedFrame
+    local none = Enum.NavigationState and Enum.NavigationState.Invalid
+    if type(frame) == "table" and type(frame.SetTargetAlphaForState) == "function" and none then
+        frame:SetTargetAlphaForState(none, on and 1 or 0)
+    end
+end
+
+local function GetWaypoint() return M.db.waypoint ~= false end
+
+local function SetWaypoint(value)
+    M.db.waypoint = value and true or false
+    ns:OutOfCombat(Waypoint)
 end
 
 local function ApplyHDROverrides()
@@ -71,6 +137,20 @@ local options = {
       tooltip = "Apply the sharpening filter even at 100% render scale (game setting ResampleAlwaysSharpen). "
           .. "Strength follows the Sharpness slider in Blizzard's graphics settings." },
 }
+options[#options + 1] = { type = "header", name = "World" }
+options[#options + 1] = { type = "checkbox", name = "Waypoint in the world", default = true, get = GetWaypoint,
+    set = SetWaypoint,
+    tooltip = "Retail's marker in the world for where to go, with the distance: for the focused quest "
+        .. "(right-click a quest in the tracker > Focus; the nearest tracked quest takes the focus by itself) or a "
+        .. "pin you put on the map. The game works the marker out but keeps it clear: this draws it." }
+if GetCVar(SPARKLE) ~= nil then
+    options[#options + 1] = { type = "checkbox", name = "Loot sparkles", default = true, get = GetSparkle,
+        set = SetSparkle,
+        tooltip = "Retail's sparkle on quest items lying in the world, and on what else the game marks as lootable "
+            .. "for a quest. Kept on when a graphics preset switches it off.\n\nThe game shows either this or an "
+            .. "outline: with Outline Mode on in Blizzard's graphics settings you get the outline. Switching it "
+            .. "off may only show after restarting the game." }
+end
 if GetCVar("HDROutput") ~= nil then
     options[#options + 1] = { type = "header", name = "HDR" }
     options[#options + 1] = { type = "checkbox", name = "HDR output", default = true, get = GetHDR, set = SetHDR,
@@ -89,11 +169,11 @@ if GetCVar("HDROutput") ~= nil then
             .. "stop when the ground loses colour or texture." }
 end
 
-local M = ns:NewModule("Graphics", {
+M = ns:NewModule("Graphics", {
     title = "Graphics",
     group = "General",
     alwaysOn = true,
-    desc = "Graphics settings Blizzard's menu doesn't offer: always-on sharpening and HDR output with its tuning. Takes over EllesmereUI's UI scale once (into the game's UI Scale setting).",
+    desc = "Graphics settings Blizzard's menu doesn't offer: always-on sharpening, retail's waypoint in the world, its loot sparkles and HDR output with its tuning. Takes over EllesmereUI's UI scale once (into the game's UI Scale setting).",
     options = options,
 })
 
@@ -113,6 +193,18 @@ function M:OnEnable()
             SetCVar("uiScale", tostring(scale))
         end
     end
+    if GetCVar(SPARKLE) ~= nil then
+        if self.db.sparkles == nil then self.db.sparkles = true end
+        ns:OutOfCombat(Sparkle)
+        C_Timer.After(5, function() ns:OutOfCombat(Sparkle) end)
+        ns:On("CVAR_UPDATE", SparkleSoon)
+    end
+    -- (Blizzard's marker frame may come after us: once more a little later, and when its addon loads)
+    ns:OutOfCombat(Waypoint)
+    C_Timer.After(5, function() ns:OutOfCombat(Waypoint) end)
+    ns:On("ADDON_LOADED", function(_, name)
+        if name == "Blizzard_QuestNavigation" then ns:OutOfCombat(Waypoint) end
+    end)
     if not self.db.sharpenSeeded then
         self.db.sharpenSeeded = true
         setSharpen(true)

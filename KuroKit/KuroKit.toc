@@ -1,9 +1,11 @@
 ## Interface: 16001
 ## Title: KuroKit
 ## Notes: Personal all-in-one addon: only the features actually used, nothing else.
-## Version: 0.11.1
+## Version: 0.12.0
 ## X-License: MIT
 ## SavedVariables: KuroKitDB
+## X-Polestar-Skin: kurokit
+## X-Polestar-Layout: kurokit
 ## Category: Interface Enhancements
 ## IconTexture: Interface\Icons\INV_Misc_Wrench_01
 ## AddonCompartmentFunc: KuroKit_OnAddonCompartmentClick
@@ -18,6 +20,8 @@ Data\MinimapTiles.lua
 Data\MinimapSea.lua
 Data\MapFog.lua
 Data\MinimapInside.lua
+Data\MapIsle.lua
+Data\MapMarks.lua
 
 Modules\Dev.lua
 Modules\Vendor.lua
@@ -27,6 +31,7 @@ Modules\StatusBars.lua
 Modules\Chat.lua
 Modules\Minimap.lua
 Modules\TerrainMap.lua
+Modules\MapMarks.lua
 Modules\Fishing.lua
 Modules\AudioDevice.lua
 Modules\Graphics.lua
@@ -46,6 +51,9 @@ Modules\Windows.lua
 Modules\QuickLoot.lua
 Modules\LootFeed.lua
 Modules\QuestTracker.lua
+Modules\PolestarSkin.lua
+Modules\Bags.lua
+Modules\AuctionPrices.lua
 Modules\UnitFrames.lua
 Modules\CastBars.lua
 Modules\UnitFrameSkin.lua

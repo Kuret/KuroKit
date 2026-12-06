@@ -3,13 +3,19 @@
 --   * zones: the one you're in first, then A-Z; finished quests last in each
 --   * click a zone name to fold it (remembered; a folded zone shows its quest
 --     count); a quest log button on the minimap (in its hover row next to the
---     calendar) hides / shows the tracker
+--     calendar) hides / shows the tracker. With the Polestar addon and the
+--     Polestar Skin module, where the guide stands in the tracker's place,
+--     the button goes round three: the quest tracker, Polestar's guide,
+--     neither
 --   * left-click a quest: Blizzard's own tracker click (opens the quest; the
 --     untrack / chat link modifiers work as usual); right-click: a menu with
 --     untrack, share, abandon and a Wowhead link
 --   * usable quest items get a button left of the quest
 --   * colour shows a quest's state: finished quests green, the focused quest
 --     (right-click > Focus: the waypoint and map follow it) bright white-gold
+--   * a quest takes the focus by itself, as in retail, so the game's waypoint
+--     in the world (its marker with the distance) shows without picking one
+--     by hand: see "Focus by itself" below
 --   * Spoken's Play button left of a voiced quest's title (when Spoken is on)
 --   * timed quests get a "Time Remaining" line that counts down
 --
@@ -33,7 +39,8 @@ local M = ns:NewModule("QuestTracker", {
     group = "Interface",
     desc = "Tracked quests grouped by zone (current zone first, finished quests last), at the Objective Tracker's "
         .. "Edit Mode spot. Click a zone to fold it; the quest button on the minimap (while hovering it) hides or shows the tracker. Right-click a quest "
-        .. "for untrack, share, abandon and a Wowhead link.",
+        .. "for focus, untrack, share, abandon and a Wowhead link. A quest you accept takes the focus by itself "
+        .. "when nothing has it, as in retail: the game's waypoint in the world shows the way to it.",
     defaults = { collapsed = false, foldedZones = {} },
 })
 
@@ -641,17 +648,28 @@ local function ZoneFont()
     return text and text.GetFontObject and text:GetFontObject() or fonts.header
 end
 
+-- Blizzard's header can only be measured while it is laid out, which it isn't always (the tracker hidden
+-- since login): what was read last is kept in the saved settings and stands in until it can be read again.
+local function KeptZoneArt()
+    local kept = M.db and M.db.zoneArt
+    if type(kept) == "table" and kept.file then
+        for key, value in pairs(kept) do zoneArt[key] = value end
+    end
+end
+
 local function ReadZoneArt()
     zoneArt = { height = ZONE_HEIGHT, below = 0 }
     local header = QuestObjectiveTracker and QuestObjectiveTracker.Header
-    if not header then return end
+    if not header then return KeptZoneArt() end
     local height = PlainNumber(header:GetHeight())
     if height and height > 0 then zoneArt.height = height end
     local bg = header.Background
     local atlas = bg and bg.GetAtlas and PlainString(bg:GetAtlas())
     local info = atlas and C_Texture.GetAtlasInfo(atlas)
     local drawnWidth, drawnHeight = bg and PlainNumber(bg:GetWidth()), bg and PlainNumber(bg:GetHeight())
-    if not (info and info.file and drawnWidth and drawnHeight and drawnWidth > 0 and drawnHeight > 0) then return end
+    if not (info and info.file and drawnWidth and drawnHeight and drawnWidth > 0 and drawnHeight > 0) then
+        return KeptZoneArt()
+    end
     zoneArt.file = info.file
     zoneArt.left, zoneArt.right = info.leftTexCoord, info.rightTexCoord
     zoneArt.top, zoneArt.bottom = info.topTexCoord, info.bottomTexCoord
@@ -663,6 +681,10 @@ local function ReadZoneArt()
     local _, headerY = header:GetCenter()
     if PlainNumber(barY) and PlainNumber(headerY) then zoneArt.offset = barY - headerY end
     zoneArt.below = math.max(0, (drawnHeight / 2 - zoneArt.offset) - zoneArt.height / 2)
+    if M.db then
+        M.db.zoneArt = {}
+        for key, value in pairs(zoneArt) do M.db.zoneArt[key] = value end
+    end
 end
 
 -- The bar piece `width` px wide whose right end is `fromRight` px from the
@@ -673,6 +695,58 @@ local function BarPiece(texture, fromRight, width)
     local left = math.max(a.left, right - width * a.uPerPixel)
     texture:SetTexCoord(left, right, a.top, a.bottom)
     texture:SetWidth(math.max(1, width))
+end
+
+-- For another module that draws in the tracker's look (the Polestar layout, Modules/PolestarSkin.lua): the
+-- tracker's fonts ("line", "zone"), its colours, and a zone's bar on a frame of the other's: from the
+-- frame's right edge (or `right` px from it) to just left of a name `nameWidth` wide, fading out, on a row
+-- `width` wide. The bar comes back as a handle to hide it with, or nil where Blizzard's art isn't there to
+-- read.
+function ns.TrackerFont(kind)
+    if kind == "zone" then return fonts.zone or ZoneFont() end
+    return fonts.line or FontObject("ObjectiveTrackerLineFont", "ObjectiveFont", "GameFontHighlightSmall")
+end
+
+function ns.TrackerColor(key) return Color(key) end
+
+-- (how large the tracker draws: a text elsewhere is as large on screen at this over its own frame's scale)
+function ns.TrackerScale() return tracker and tracker:GetEffectiveScale() or nil end
+
+-- (where the tracker's top right corner is, in screen pixels: for a window that is to stand in its place)
+function ns.TrackerCorner()
+    local right, top, scale = tracker and tracker:GetRight(), tracker and tracker:GetTop(),
+        tracker and tracker:GetEffectiveScale()
+    if right and top and scale then return right * scale, top * scale end
+end
+
+local borrowed = setmetatable({}, { __mode = "k" })
+function ns.TrackerZoneBar(frame, nameWidth, width, right)
+    if not (zoneArt and zoneArt.file) then ReadZoneArt() end
+    if not zoneArt.file then return nil end
+    local row = borrowed[frame]
+    if not row then
+        row = { bar = frame:CreateTexture(nil, "BACKGROUND"), fade = frame:CreateTexture(nil, "BACKGROUND") }
+        row.bar:SetTexture(zoneArt.file)
+        row.bar:SetHeight(zoneArt.barHeight)
+        row.fade:SetTexture(zoneArt.file)
+        row.fade:SetHeight(zoneArt.barHeight)
+        row.fade:SetPoint("RIGHT", row.bar, "LEFT")
+        if CreateColor then
+            pcall(row.fade.SetGradient, row.fade, "HORIZONTAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 1))
+        end
+        function row:Hide()
+            self.bar:Hide()
+            self.fade:Hide()
+        end
+        borrowed[frame] = row
+    end
+    local solid = math.min(width, nameWidth + ZONE_BAR_PAD)
+    row.bar:SetPoint("RIGHT", frame, "RIGHT", right or 0, zoneArt.offset)
+    BarPiece(row.bar, ZONE_BAR_SKIP, solid)
+    BarPiece(row.fade, ZONE_BAR_SKIP + solid, math.min(ZONE_BAR_FADE, math.max(0, width - solid)))
+    row.bar:Show()
+    row.fade:SetShown(solid < width)
+    return row
 end
 
 local function ZoneRow(i)
@@ -980,14 +1054,75 @@ end
 -- The quest button: hides / shows the tracker. In the square minimap's hover
 -- row (after the calendar) when that module is on; otherwise under Blizzard's
 -- calendar button, shown while the mouse is over the minimap.
+-- Polestar's guide, where the Polestar Skin module has it to offer (Modules/PolestarSkin.lua): shown (true /
+-- false), or nil when it isn't there, and the button is the tracker's alone.
+local function Guide()
+    if ns.GuideShown then return ns.GuideShown() end
+end
+
+-- The guide's quest: the quest of the goal Polestar's guide is on, which the Polestar Skin module tells on
+-- every pass of its layout (ns.GuideQuest). While the guide stands in for the tracker that quest has the
+-- focus, so the waypoint in the world follows the guide: taken once for each quest the guide comes to (a
+-- quest focused by hand after that is left until the guide moves on), from another quest but not from a
+-- map pin or a waypoint of your own, and only once the quest is in the log (a goal to accept one has
+-- nothing to focus yet). Out of combat.
+local guideQuest, guideApplied
+local function GuideMode()
+    return M.db.collapsed and Guide() == true
+end
+
+local function FollowGuide()
+    local id = guideQuest
+    if not id or id == guideApplied or not GuideMode() then return end
+    if not (C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID and C_SuperTrack.IsSuperTrackingAnything) then
+        return
+    end
+    ns:OutOfCombat(function()
+        if guideQuest ~= id or not GuideMode() or not C_QuestLog.GetLogIndexForQuestID(id) then return end
+        local focused = C_SuperTrack.GetSuperTrackedQuestID() or 0
+        if focused == 0 and C_SuperTrack.IsSuperTrackingAnything() then return end
+        guideApplied = id
+        if focused ~= id then pcall(C_SuperTrack.SetSuperTrackedQuestID, id) end
+    end)
+end
+
+-- (a pass of the guide without a quest, a goal to walk somewhere, leaves the last one standing)
+function ns.GuideQuest(id)
+    if type(id) ~= "number" or id <= 0 then return end
+    if id ~= guideQuest then guideApplied = nil end
+    guideQuest = id
+    FollowGuide()
+end
+
 local function UpdateQuestButton()
     questButton.icon:SetAtlas(M.db.collapsed and "questlog-tab-icon-quest-inactive" or "questlog-tab-icon-quest")
+    -- (the guide in the tracker's place: the dimmed glyph, in gold)
+    local guide = M.db.collapsed and Guide()
+    questButton.icon:SetVertexColor(1, guide and 0.82 or 1, guide and 0 or 1)
+end
+
+-- For the module that puts the guide in the tracker's place: the tracker out of the way, or back.
+function ns.SetTrackerHidden(hidden)
+    M.db.collapsed = hidden and true or false
+    if questButton then UpdateQuestButton() end
+    M:Refresh()
 end
 
 local function QuestButtonTooltip(button)
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
     GameTooltip:SetText(Text("TRACKER_HEADER_QUESTS", "Quests"), 1, 1, 1)
-    GameTooltip:AddLine(M.db.collapsed and "Click: show the quest tracker" or "Click: hide the quest tracker", 0.8, 0.8, 0.8)
+    local guide = Guide()
+    local line
+    if guide == nil then
+        line = M.db.collapsed and "Click: show the quest tracker" or "Click: hide the quest tracker"
+    elseif not M.db.collapsed then
+        line = "Quest tracker. Click: Polestar's guide instead"
+    elseif guide then
+        line = "Polestar's guide. Click: neither"
+    else
+        line = "Neither. Click: the quest tracker"
+    end
+    GameTooltip:AddLine(line, 0.8, 0.8, 0.8)
     if HiddenByAddon() then
         GameTooltip:AddLine("Another addon hides the game's quest tracker (e.g. Polestar's \"Hide the game's quest tracker\"), "
             .. "so this one stays hidden too.", 1, 0.5, 0.25, true)
@@ -1011,7 +1146,20 @@ local function BuildQuestButton()
     glow:SetBlendMode("ADD")
     glow:SetAlpha(0.4)
     button:SetScript("OnClick", function(self)
-        M.db.collapsed = not M.db.collapsed
+        -- Round three with Polestar's guide there: the tracker, the guide, neither.
+        local guide = Guide()
+        if guide == nil then
+            M.db.collapsed = not M.db.collapsed
+        elseif not M.db.collapsed then
+            M.db.collapsed = true
+            ns.SetGuideShown(true)
+            guideApplied = nil
+            FollowGuide()
+        elseif guide then
+            ns.SetGuideShown(false)
+        else
+            M.db.collapsed = false
+        end
         UpdateQuestButton()
         QuestButtonTooltip(self)
         M:Refresh()
@@ -1060,6 +1208,115 @@ local function Build()
     itemLayer:SetFrameStrata("MEDIUM")
 end
 
+---------------------------------------------------------------------------
+-- Focus by itself (the waypoint in the world)
+---------------------------------------------------------------------------
+-- The game draws retail's waypoint in the world for the focused quest: a marker where to go, with the
+-- distance (Blizzard_QuestNavigation; the game's own setting "In Game Navigation", on unless switched off).
+-- In retail a quest gets the focus by itself. The code that does that (Blizzard_QuestSuperTracking) isn't
+-- loaded on this client, so nothing was focused unless picked by hand. Its rules, here: a quest you accept
+-- or start tracking takes the focus when nothing has it (no other quest, no map pin, no waypoint of your
+-- own or of another addon); a quest that is turned in, abandoned or untracked gives it up. Written out of
+-- combat only. Where retail's own code is loaded, this stays out of it.
+-- One thing more than retail does: with nothing focused when you log in, and when the focused quest is
+-- handed in, abandoned or untracked, the tracked quest nearest by (as the game measures it) takes the
+-- focus, so that there is a waypoint without a click. Not after "Stop Focusing": that stays off until a
+-- quest is accepted, tracked or focused by hand. (While Polestar's guide stands in for the tracker, the
+-- guide's own quest comes first: see "The guide's quest" above.)
+local function TakeFocus(id)
+    if type(id) ~= "number" or id <= 0 then return end
+    ns:OutOfCombat(function()
+        if C_SuperTrack.IsSuperTrackingAnything() or not C_QuestLog.GetLogIndexForQuestID(id) then return end
+        if C_QuestLog.IsQuestTask and C_QuestLog.IsQuestTask(id) then return end
+        pcall(C_SuperTrack.SetSuperTrackedQuestID, id)
+    end)
+end
+
+-- The tracked quest nearest by, as the game measures it (none: nothing tracked that it has a place for).
+local function NearestTracked(but)
+    local best, least
+    for i = 1, C_QuestLog.GetNumQuestWatches() or 0 do
+        local id = C_QuestLog.GetQuestIDForQuestWatchIndex(i)
+        if type(id) == "number" and id ~= but and not (C_QuestLog.IsQuestTask and C_QuestLog.IsQuestTask(id)) then
+            local ok, far = pcall(C_QuestLog.GetDistanceSqToQuest, id)
+            far = ok and tonumber(far)
+            if far and far > 0 and (not least or far < least) then best, least = id, far end
+        end
+    end
+    return best
+end
+
+-- `but`: a quest on its way out of the log, which may still be listed.
+local function PickFocus(but)
+    ns:OutOfCombat(function()
+        if C_SuperTrack.IsSuperTrackingAnything() then return end
+        -- (the guide's own quest first, while the guide stands in for the tracker)
+        local id = GuideMode() and guideQuest ~= but and guideQuest and C_QuestLog.GetLogIndexForQuestID(guideQuest)
+            and guideQuest or NearestTracked(but)
+        if id then pcall(C_SuperTrack.SetSuperTrackedQuestID, id) end
+    end)
+end
+
+local function DropFocus(id)
+    if type(id) ~= "number" or id <= 0 then return end
+    ns:OutOfCombat(function()
+        if C_SuperTrack.GetSuperTrackedQuestID() ~= id then return end
+        pcall(C_SuperTrack.SetSuperTrackedQuestID, 0)
+        C_Timer.After(1, function() PickFocus(id) end)
+    end)
+end
+
+local function WatchFocus()
+    if _G.QuestSuperTracking_Initialize then return end
+    if not (C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID and C_SuperTrack.IsSuperTrackingAnything
+        and C_SuperTrack.GetSuperTrackedQuestID) then
+        return
+    end
+    ns:On("QUEST_ACCEPTED", function(_, id) TakeFocus(id) end)
+    ns:On("QUEST_WATCH_LIST_CHANGED", function(_, id, added)
+        if added == true then TakeFocus(id) elseif added == false then DropFocus(id) end
+    end)
+    ns:On("QUEST_TURNED_IN", function(_, id) DropFocus(id) end)
+    ns:On("QUEST_REMOVED", function(_, id) DropFocus(id) end)
+    -- (at login, once the quest log has been read)
+    C_Timer.After(4, function() PickFocus() end)
+end
+
+-- /kk questtracker waypoint: what the game's waypoint in the world has to go on, link by link.
+local function Told(call, ...)
+    if type(call) ~= "function" then return "(no such function)" end
+    local got = { pcall(call, ...) }
+    if not got[1] then return "error: " .. tostring(got[2]) end
+    local said = {}
+    for i = 2, math.max(2, #got) do said[#said + 1] = tostring(got[i]) end
+    return table.concat(said, ", ")
+end
+
+local function WaypointReport()
+    local track, nav = C_SuperTrack or {}, C_Navigation or {}
+    ns:Print("Waypoint in the world:")
+    ns:Print(("  the game's switch (showInGameNavigation): %s"):format(tostring(GetCVar("showInGameNavigation"))))
+    local id = tonumber(Told(track.GetSuperTrackedQuestID)) or 0
+    ns:Print(("  focused quest: %s; following anything: %s (kind %s)"):format(
+        id > 0 and (id .. " " .. tostring(C_QuestLog.GetTitleForQuestID(id))) or "none",
+        Told(track.IsSuperTrackingAnything), Told(track.GetHighestPrioritySuperTrackingType)))
+    if id > 0 then
+        ns:Print(("  its place: next waypoint (map, x, y) %s; on this map, with a spot %s; distance squared %s"):format(
+            Told(C_QuestLog.GetNextWaypoint, id), Told(C_QuestLog.IsOnMap, id),
+            Told(C_QuestLog.GetDistanceSqToQuest, id)))
+    end
+    local frame = _G.SuperTrackedFrame
+    ns:Print(("  the game's marker: has a place on screen %s; state %s (0 none, 1 behind something, 2 in range, "
+        .. "3 off); distance %s; its anchor %s"):format(Told(nav.HasValidScreenPosition), Told(nav.GetTargetState),
+        Told(nav.GetDistance), Told(nav.GetFrame) ~= "nil" and "there" or "missing"))
+    ns:Print(("  Blizzard's marker frame: %s"):format(type(frame) ~= "table" and "MISSING"
+        or ("shown %s, alpha %.2f"):format(tostring(frame:IsShown()), frame:GetAlpha() or 0)))
+    local nearest = NearestTracked()
+    local named = nearest and (nearest .. " " .. tostring(C_QuestLog.GetTitleForQuestID(nearest))) or "none"
+    ns:Print(("  tracked quests: %s; the nearest the game has a place for: %s"):format(
+        Told(C_QuestLog.GetNumQuestWatches), named))
+end
+
 local function Start()
     if tracker or not ObjectiveTrackerFrame then return end
     Build()
@@ -1089,6 +1346,7 @@ local function Start()
         end
     end)
     ns:On("PLAYER_REGEN_DISABLED", HideOverlay)
+    ns.safecall(WatchFocus)
     M:Refresh()
 end
 
@@ -1118,6 +1376,7 @@ end
 
 function M:OnSlash(args)
     if (args or ""):lower():match("^art") then DumpArt() return end
+    if (args or ""):lower():match("^way") then ns.safecall(WaypointReport) return end
     local otf = ObjectiveTrackerFrame
     ns:Print(("started %s; Blizzard tracker %s (alpha %s, shown %s); ours shown %s"):format(
         tostring(tracker ~= nil), otf and "exists" or "MISSING", otf and tostring(otf:GetAlpha()) or "-",

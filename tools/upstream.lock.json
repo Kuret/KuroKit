@@ -1,0 +1,27 @@
+{
+  "addons": {
+    "Auctionator": "358",
+    "Baganator": "871",
+    "OpenMap": "v0.8.16",
+    "Polestar": "0.4.4.2",
+    "Polestar_QuestDB": "0.4.4.2",
+    "Polestar_Skins": "0.4.4.2",
+    "Questie": "12.18.0",
+    "Spoken": "3.13.2",
+    "Spoken_Quests": "3.13.2",
+    "TalentsForeverBook": "0.38.34.20261204"
+  },
+  "build": "1.60.1.71139",
+  "export_build": "1.60.1.71139",
+  "unfound": [
+    "FocusFrameSpellBar",
+    "FocusFrameToT",
+    "GetCameraZoom",
+    "IsMouselooking",
+    "LootSlotHasItem",
+    "MouselookStop",
+    "Sound_GameSystem_RestartSoundSystem",
+    "TargetFrameSpellBar",
+    "TargetFrameToT"
+  ]
+}

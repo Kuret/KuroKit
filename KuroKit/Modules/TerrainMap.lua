@@ -5,7 +5,9 @@
 -- from one continent to the other. Pins, quest areas, your arrow and the
 -- zone's name stay Blizzard's own, on top. Dungeons keep the painted map.
 -- Land you haven't explored is dimmed (the fog), and zoomed in close, caves
--- and the underground cities show over the land above them.
+-- and the underground cities show over the land above them. Zephras Isle,
+-- which the game keeps as a world of its own with no place on the world's
+-- map, lies in the sea between the continents (Data/MapIsle.lua).
 --
 -- How: Blizzard's map stays in charge. A frame of our own sits in its canvas
 -- (so it pans and zooms with it), one level over the exploration layer and
@@ -60,6 +62,12 @@
 -- under the cursor there.
 -- In combat nothing of the map is set from here: the wheel is Blizzard's and
 -- the map under the view stays; the land is still drawn.
+-- With the controller (while it is what you play with, Core/Input.lua): the
+-- right stick moves the view, the triggers zoom about its middle, where a
+-- dot stands; A puts a pin there (or takes yours away), Y goes to where you
+-- are, B closes the map. A frame over the view takes the stick and those
+-- buttons while the map is up out of combat, and lets every other button
+-- through to the game; the left stick is the game's as ever.
 -- Cost: while the map is open, a look at the view each frame; tiles are put
 -- up a few a frame as they come into view, and dropped as they leave it.
 local _, ns = ...
@@ -264,8 +272,27 @@ local function World()
             :format(at.cont, at.id, at.way, at.left, at.right, at.top, at.bottom, wk)
     end
     for cont, frame in pairs(set) do frames[cont] = frame end
+    world = { rect = rect, maps = maps, isle = {} }
+    -- Zephras Isle (Data/MapIsle.lua): a world of its own, whose map hangs under the world's but has no
+    -- place on it. Its middle goes where the data says, in the sea between the continents, a yard of it a
+    -- yard of the first continent's; from there on it is drawn as a continent is.
+    local isle = ns.MapIsle
+    if isle and ns.MinimapTiles[isle.world] then
+        for _, mapID in ipairs(isle.maps) do
+            local cont, top, left, bottom, right = Corners(mapID)
+            if cont == isle.world then
+                if not frames[cont] then
+                    frames[cont] = { nk = 1, wk = 1, n0 = (north - isle.at[2] * high) - (top + bottom) / 2,
+                        w0 = (west - isle.at[1] * wide) - (left + right) / 2 }
+                    rect.conts[#rect.conts + 1] = cont
+                    notes[#notes + 1] = ("the isle (world %d, map %d) at %.3f across, %.3f down"):format(
+                        cont, mapID, isle.at[1], isle.at[2])
+                end
+                world.isle[mapID] = true
+            end
+        end
+    end
     worldNote = table.concat(notes, "; ")
-    world = { rect = rect, maps = maps }
     return world
 end
 
@@ -302,15 +329,18 @@ local function Rect(mapID)
     if not cont or not ns.MinimapTiles[cont] then return nil end
     local artW, artH = Art(mapID)
     if not artW then return nil end
-    -- Its continent's map: the first one up.
+    -- Its continent's map: the first one up. (The isle has none: it lies straight under the world's map.)
     local land, at = mapID, info
-    while at and at.mapType ~= kind.Continent do
+    local over, top, conts
+    local isle = all and all.isle[mapID]
+    while not isle and at and at.mapType ~= kind.Continent do
         land = at.parentMapID
         at = land and land > 0 and C_Map.GetMapInfo(land) or nil
     end
     if not at then return nil end
-    local over, top, conts
-    if mapID ~= land then
+    if isle then
+        over, top, conts = WORLD, WORLD, all.rect.conts
+    elseif mapID ~= land then
         local landRect = Rect(land)
         if not landRect or landRect.cont ~= cont then return nil end
         over, top, conts = land, landRect.top, landRect.conts
@@ -793,8 +823,11 @@ local function UpdateTiles(rect)
                 if (id and not active[key]) or (slot and not tints[key]) then
                     if left <= 0 then placed.more = true break end
                     left = left - 1
+                    -- (the isle lies over what the continents' tiles show at its place: open sea)
+                    local over = ns.MapIsle and cont == ns.MapIsle.world and 1 or 0
                     if id and not active[key] then
                         local tile = table.remove(spare) or NewTexture("ARTWORK")
+                        tile:SetDrawLayer("ARTWORK", over)
                         tile:SetTexture(id)
                         Place(tile, key, rect, width, height)
                         tile:Show()
@@ -803,6 +836,7 @@ local function UpdateTiles(rect)
                     end
                     if slot and not tints[key] then
                         local tint = table.remove(spareTints) or NewTexture("OVERLAY")
+                        tint:SetDrawLayer("OVERLAY", over)
                         SetTint(tint, sea, slot)
                         Place(tint, key, rect, width, height)
                         tint:Show()
@@ -1020,6 +1054,209 @@ local function UpdateNames(rect)
 end
 
 ---------------------------------------------------------------------------
+-- The controller
+---------------------------------------------------------------------------
+local PAD_PAN = 0.9     -- of the view's width a second, the stick all the way over
+local PAD_ZOOM = 2.5    -- times closer (or further) a second, a trigger held
+local PAD_DEAD = 0.25   -- a stick this little off its middle is at rest
+local PAD_HOME = 0.12   -- the zoom "to you" closes in to at least (about a zone's)
+local PAD_STICKS = { Right = true, Camera = true, Look = true }
+local PAD_HINT = "Right stick: move    Triggers: zoom    A: pin    Y: you    B: close"
+local pad               -- the frame that takes the controller, and what is held: x, y, closer, further
+
+-- A pin at the view's middle, on the map shown or the first map under that point that takes one; yours
+-- away, when you have one.
+local function PadPin()
+    if not (C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates) then return end
+    if C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() and C_Map.ClearUserWaypoint then
+        C_Map.ClearUserWaypoint()
+        return
+    end
+    local mapID, x, y = map:GetMapID(), sc:GetCurrentScrollX(), sc:GetCurrentScrollY()
+    for _ = 1, 4 do
+        if not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(mapID) then
+            C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(mapID, x, y))
+            if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+                pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+            end
+            return
+        end
+        -- (the map under that point, and the point on it)
+        local under = C_Map.GetMapInfoAtPosition(mapID, x, y)
+        if not (under and under.mapID and under.mapID ~= mapID and C_Map.GetMapPosFromWorldPos) then return end
+        local cont, spot = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(x, y))
+        local _, at = C_Map.GetMapPosFromWorldPos(cont, spot, under.mapID)
+        if not at then return end
+        mapID = under.mapID
+        x, y = at:GetXY()
+    end
+end
+
+-- The view to where you are, no further out than a zone shows.
+local function PadHome()
+    local rect = Rect(map:GetMapID())
+    local mine = rect and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local at = mine and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(mine, "player")
+    if not at then return end
+    local cont, spot = C_Map.GetWorldPosFromMapPos(mine, at)
+    local frame = spot and frames[cont]
+    if not frame then return end
+    local okay = false
+    for _, drawn in ipairs(rect.conts) do okay = okay or drawn == cont end
+    if not okay then return end
+    local x, y = spot:GetXY()
+    local _, _, zoom = View(rect)
+    anim = nil
+    Show(frame.n0 + frame.nk * x, frame.w0 + frame.wk * y, math.max(zoom, PAD_HOME))
+end
+
+local PAD_DOWN = {
+    PADRTRIGGER = function() pad.closer = true end,
+    PADLTRIGGER = function() pad.further = true end,
+    PAD1 = PadPin,
+    PAD4 = PadHome,
+    PAD2 = function() if HideUIPanel then HideUIPanel(map) end end,
+}
+local PAD_UP = {
+    PADRTRIGGER = function() pad.closer = false end,
+    PADLTRIGGER = function() pad.further = false end,
+}
+
+local function PadBuild()
+    local frame = CreateFrame("Frame", nil, names)
+    frame:SetAllPoints(names)
+    frame:SetFrameLevel(names:GetFrameLevel() + 1)
+    pad = { frame = frame, x = 0, y = 0 }
+    -- (a client without the controller's scripts: no controller view)
+    if not (frame.EnableGamePadStick and frame.EnableGamePadButton and frame.SetPropagateKeyboardInput) then
+        pad.none = true
+        frame:Hide()
+        return
+    end
+    frame:EnableGamePadStick(true)
+    frame:EnableGamePadButton(true)
+    frame:SetScript("OnGamePadStick", function(_, stick, x, y)
+        if PAD_STICKS[stick] then pad.x, pad.y = x or 0, y or 0 end
+    end)
+    frame:SetScript("OnGamePadButtonDown", function(self, button)
+        local mine = PAD_DOWN[button]
+        if InCombatLockdown() then return end
+        self:SetPropagateKeyboardInput(not mine)
+        if mine then ns.safecall(mine) end
+    end)
+    frame:SetScript("OnGamePadButtonUp", function(_, button)
+        if PAD_UP[button] then PAD_UP[button]() end
+    end)
+    -- The view's middle, which the buttons act on: a dot with a dark rim.
+    for _, look in ipairs({ { 9, 0, 0, 0, 0.9 }, { 5, 1, 0.82, 0, 1 } }) do
+        local dot = frame:CreateTexture(nil, "OVERLAY", nil, look[1] == 5 and 2 or 1)
+        dot:SetSize(look[1], look[1])
+        dot:SetPoint("CENTER")
+        dot:SetColorTexture(look[2], look[3], look[4], look[5])
+        if frame.CreateMaskTexture then
+            local mask = frame:CreateMaskTexture()
+            mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIONAL",
+                "CLAMPTOBLACKADDITIONAL")
+            mask:SetAllPoints(dot)
+            dot:AddMaskTexture(mask)
+        end
+    end
+    local hint = frame:CreateFontString(nil, "OVERLAY")
+    hint:SetFont(nameFont, 11, "OUTLINE")
+    hint:SetTextColor(0.9, 0.9, 0.9)
+    hint:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 6)
+    hint:SetText(PAD_HINT)
+    frame:Hide()
+end
+
+local function PadOff()
+    if pad and pad.on then
+        pad.on = false
+        pad.x, pad.y, pad.closer, pad.further = 0, 0, false, false
+        pad.frame:Hide()
+    end
+end
+
+-- Each frame the map is up out of combat: the frame that takes the controller up or down with the
+-- controller being what you play with, and the view moved by what is held. True while it moves.
+local function PadSteer(rect, elapsed)
+    if not pad then PadBuild() end
+    if pad.none or not (ns.PadActive and ns.PadActive()) then
+        PadOff()
+        return false
+    end
+    if not pad.on then
+        pad.on = true
+        pad.frame:Show()
+    end
+    local dx = math.abs(pad.x) > PAD_DEAD and pad.x or 0
+    local dy = math.abs(pad.y) > PAD_DEAD and pad.y or 0
+    local dz = (pad.closer and 1 or 0) - (pad.further and 1 or 0)
+    if dx == 0 and dy == 0 and dz == 0 then return false end
+    local north, west, zoom = View(rect)
+    local top = Rect(rect.top) or rect
+    -- (right is east: less west; up is north. Not past the outermost map's edges.)
+    local step = PAD_PAN * sc:GetWidth() / zoom * elapsed
+    west = math.max(top.east, math.min(top.west, west - dx * step))
+    north = math.max(top.south, math.min(top.north, north + dy * step / rect.k))
+    if dz ~= 0 then
+        zoom = math.max(Fit(top), math.min(zoom * PAD_ZOOM ^ (dz * elapsed), math.max(ZOOM_MAX, zoom)))
+    end
+    Show(north, west, zoom)
+    return true
+end
+
+---------------------------------------------------------------------------
+-- For what else is drawn over the view (Modules/MapMarks.lua)
+---------------------------------------------------------------------------
+-- ns.WatchTerrainMap(fn): fn(view) each frame the map is up on a map with tiles, after the names are placed;
+-- fn(nil) once when it no longer is. The view (one table, kept): `parent`, a frame over the view and cut off
+-- at its edge, whose middle is the view's; `zoom`, px a yard; `halfW`, `halfH`, px; `top`, the outermost map;
+-- `stamp`, which counts up when any of that changed; and At(continent, x, y): a place in the world (the
+-- continent's own yards, x north and y west) as px right of and above the view's middle, or nil for a
+-- continent that isn't on this map.
+local watchers, told = {}, false
+local watched = { stamp = 0 }
+local lands = {}        -- continent -> its yards in the world's, for those on the map shown
+
+function watched.At(cont, x, y)
+    local frame = lands[cont]
+    if not frame then return nil end
+    return (watched.west - (frame.w0 + frame.wk * y)) * watched.zoom,
+        -(watched.north - (frame.n0 + frame.nk * x)) * watched.zoom * watched.k
+end
+
+function ns.WatchTerrainMap(fn)
+    watchers[#watchers + 1] = fn
+end
+
+local function Tell(rect)
+    if #watchers == 0 then return end
+    if not rect then
+        if told then
+            told = false
+            for _, fn in ipairs(watchers) do ns.safecall(fn, nil) end
+        end
+        return
+    end
+    local north, west, zoom = View(rect)
+    local halfW, halfH = sc:GetWidth() / 2, sc:GetHeight() / 2
+    local v = watched
+    if v.top ~= rect.top or v.north ~= north or v.west ~= west or v.zoom ~= zoom or v.k ~= rect.k
+        or v.halfW ~= halfW or v.halfH ~= halfH then
+        if v.top ~= rect.top then
+            for cont in pairs(lands) do lands[cont] = nil end
+            for _, cont in ipairs(rect.conts) do lands[cont] = Frame(cont) end
+        end
+        v.top, v.north, v.west, v.zoom, v.k, v.halfW, v.halfH = rect.top, north, west, zoom, rect.k, halfW, halfH
+        v.stamp = v.stamp + 1
+    end
+    v.parent = names
+    told = true
+    for _, fn in ipairs(watchers) do ns.safecall(fn, v) end
+end
+
+---------------------------------------------------------------------------
 -- Each frame the map is open
 ---------------------------------------------------------------------------
 local function Update(elapsed)
@@ -1031,6 +1268,8 @@ local function Update(elapsed)
         end
         sea:Hide()
         names:Hide()
+        Tell(nil)
+        PadOff()
         anim, drag = nil, nil
         return
     end
@@ -1039,6 +1278,8 @@ local function Update(elapsed)
     if not InCombatLockdown() then
         local button = sc.mouseButtonInfo and sc.mouseButtonInfo.LeftButton
         local dragging = FollowDrag(rect, button)
+        -- (the controller steers as a drag does)
+        dragging = PadSteer(rect, elapsed) or dragging
         if anim and not dragging then Animate(elapsed) elseif dragging then anim = nil end
         rect = Rect(map:GetMapID())
         if not rect then return end
@@ -1053,6 +1294,8 @@ local function Update(elapsed)
             rect = Rect(map:GetMapID())
             if not rect then return end
         end
+    else
+        PadOff()
     end
     UpdateTiles(rect)
     UpdateInside(rect)
@@ -1083,10 +1326,14 @@ local function Build()
     -- (after Blizzard's own panning this frame, whichever of the two runs first)
     sc:HookScript("OnUpdate", function()
         local rect = names:IsShown() and Rect(map:GetMapID())
-        if rect then ns.safecall(UpdateNames, rect) end
+        if rect then
+            ns.safecall(UpdateNames, rect)
+            ns.safecall(Tell, rect)
+        end
     end)
     -- (what is explored can change while the map is closed)
     layer:SetScript("OnShow", function() fogStale = true end)
+    layer:SetScript("OnHide", function() ns.safecall(Tell, nil) end)
     ns:On("MAP_EXPLORATION_UPDATED", function() fogStale = true end)
     -- The sea: over all of the view (the painted map under it is out of sight).
     sea = layer:CreateTexture(nil, "BACKGROUND")

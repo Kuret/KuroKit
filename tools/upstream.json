@@ -1,0 +1,203 @@
+{
+  "addons": ["Polestar", "Polestar_Skins", "Polestar_QuestDB", "Questie", "Spoken", "Spoken_Quests", "TalentsForeverBook",
+    "OpenMap", "Baganator", "Auctionator"],
+  "data": {
+    "MinimapTiles.lua": "tools/make_minimap_tiles.py <OpenMap folder>   (needs OpenMap's tables for the new build)",
+    "MinimapSea.lua": "tools/make_minimap_sea.py <game folder>",
+    "MapFog.lua": "tools/make_map_fog.py <game folder> <OpenMap folder>",
+    "MinimapInside.lua": "tools/make_minimap_inside.py <OpenMap folder>",
+    "MapIsle.lua": "tools/make_map_isle.py <game folder>",
+    "MapMarks.lua": "tools/make_map_marks.py <game folder>   (it prints each transport's round against the measured one: more than a second or two off means the tables' meaning changed)"
+  },
+  "contracts": [
+    {
+      "for": "QuestDialogue and QuestTracker (voices)", "in": "addons:Spoken,Spoken_Quests",
+      "why": "all asked for by name and done without when missing: the voice buttons and captions just stop showing",
+      "names": ["SetPlayerHost", "GetCaption", "SplitCaption", "IsCompatible", "DressBoxButton", "RegisterCallback",
+        "VOICE_PACKS_LOADED", "PART_SWITCHED", "QuestOverlayUI", "ShowsTrackerButton", "BindPlayButton",
+        "SetPlayButtonState", "FollowQueue", "UpdateTrackerButtons"]
+    },
+    {
+      "for": "Nameplates and TooltipExtras (Questie)", "in": "addons:Questie",
+      "why": "Questie's nameplate icons are turned off once per profile; the tooltip waits for Questie to be ready",
+      "names": ["nameplateEnabled", "GetCurrentProfile", "ImportModule", "QuestieNameplate", "HideCurrentFrames",
+        "RegisterOnReady"]
+    },
+    {
+      "for": "Nameplates (quest progress from Polestar)", "in": "addons:Polestar,Polestar_QuestDB",
+      "why": "progress on a nameplate for objectives the game's tooltip doesn't list",
+      "names": ["QuestDB", "IsRunning", "ObjectivesForNpc"]
+    },
+    {
+      "for": "Talents (importing plans)", "in": "addons:TalentsForeverBook",
+      "why": "its saved plans are read as they lie in its saved variables",
+      "names": ["TalentsForeverBookDB", "TalentsForeverBookData", "planNames", "shelf", "chars", "order", "cls", "classes"]
+    },
+    {
+      "for": "PolestarSkin (registering)", "in": "addon:Polestar", "file": "Theme/SkinApi.lua",
+      "why": "the Skin API the skin and the layout register through",
+      "has": ["Theme.API_VERSION = 2", "function Theme.RegisterSkin(id, spec)", "function Theme.RegisterLayout(id, spec)",
+        "function Theme.SetLayout(id)", "function Theme.GuideParts()", "function Theme.SkinInfo(id)",
+        "function Theme.LayoutInfo(id)", "local LAYOUT_DECIDES = { guidePlace = true }"]
+    },
+    {
+      "for": "PolestarSkin (the skin's fields)", "in": "addon:Polestar", "file": "Theme/SkinCheck.lua",
+      "why": "which fields a skin and a layout may have; an unknown one is refused",
+      "has": ["fontSizes = true", "textShadow = true", "shadow = true", "onLeave = true, defaults = true, preset = true",
+        "local FONT_KEYS = { game = true"]
+    },
+    {
+      "for": "PolestarSkin (colours)", "in": "addon:Polestar", "file": "Theme/Theme.lua",
+      "why": "the frameless look the skin is drawn from, and the colour names it gives",
+      "has": ["halo = {", "veil = hex(", "personName = hex(", "tabRest = hex(", "navRest = hex("]
+    },
+    {
+      "for": "PolestarSkin (settings)", "in": "addon:Polestar", "file": "Core/Init.lua",
+      "why": "the settings are read and written through these, and the guide is shown by ui.shown",
+      "has": ["Polestar = ns", "function ns.Get(path)", "function ns.Set(path, value)", "ns.Get(\"ui.shown\") ~= false"]
+    },
+    {
+      "for": "PolestarSkin (the guide window's parts)", "in": "addon:Polestar", "file": "UI/GuideFrame.lua",
+      "why": "the parts the layout re-anchors: their names and how Polestar anchors them",
+      "has": ["GF.Hook(\"guideRow\", r, goal, info)", "nav.psButtons = {", "nav.Title = ", "person.Name = ",
+        "xp.Icon:SetPoint(\"LEFT\", xp, \"LEFT\", PAD, -1)", "xp.Text:SetPoint(\"LEFT\", xp.Icon, \"RIGHT\", 7, 0)",
+        "xp.Rest:SetPoint(\"TOPLEFT\", xp.Text, \"BOTTOMLEFT\"", "tip.Toggle = ", "after.Count = ",
+        "F:SetClampedToScreen(true)", "function GF.SkinParts()", "ROW_PAD = Theme.Metric(\"guideRowPad\", 0) + px(\"rowSpacing\")",
+        "r.Alt:SetPoint(\"TOPRIGHT\", r, \"TOPRIGHT\", -(right - 4), -2 - ROW_PAD)",
+        "c:SetPoint(\"RIGHT\", r, \"RIGHT\", -(right - 4), 0)",
+        "banner.Close:SetPoint(\"TOPRIGHT\", banner, \"TOPRIGHT\", -5, -3)",
+        "banner.Jump.Label:SetPoint(\"LEFT\", banner.Jump, \"LEFT\", 0, 0)",
+        "banner.Jump.Arrow:SetPoint(\"LEFT\", banner.Jump.Label, \"RIGHT\", 3, 0)",
+        "banner.Later.Label:SetPoint(\"LEFT\", banner.Later, \"LEFT\", 0, 0)",
+        "person.Name:SetText(name .. (mark and (\" \" .. UI.StepMarkGlyph(mark)) or \"\"))",
+        "r.psGoal = goal", "info.current, info.done, info.skipped = current and true or false, done, skipped",
+        "local c = r.psCountCol", "right = right + r.Skip:GetWidth() + 2", "right = right + r.Share:GetWidth() + 2",
+        "right = right + 20", "right = right + math.ceil(c:GetUnboundedStringWidth()) + 8",
+        "banner.Text:SetPoint(\"TOPLEFT\", banner, \"TOPLEFT\", PAD + 21, -9)", "banner.Icon:SetPoint(\"TOPLEFT\", banner, \"TOPLEFT\", PAD, -10)"]
+    },
+    {
+      "for": "PolestarSkin (the layout pass)", "in": "addon:Polestar", "file": "UI/GuideFrameLayout.lua",
+      "why": "when each hook runs and what Polestar does with its answer",
+      "has": ["GF.HookValue(\"guideLayout\", GF.SkinParts(), width, y)", "claimed(\"classCard\", f, width, y)",
+        "claimed(\"otherTab\", OF, width, OF:GetHeight())", "nav.psFitTitle",
+        "tip.Text:SetPoint(\"TOPLEFT\", tip, \"TOPLEFT\", TEXT_X, -pad)", "GF.LayoutHere(width)"]
+    },
+    {
+      "for": "PolestarSkin (While you're here)", "in": "addon:Polestar", "file": "UI/GuideFrameHere.lua",
+      "why": "NOT part of the Skin API: the layout post-hooks this function and mirrors what it anchors",
+      "has": ["function GF.LayoutHere(width)", "here.Label:SetPoint(\"TOPLEFT\", hb, \"TOPLEFT\", PAD, -top)",
+        "r.Dist:SetPoint(\"RIGHT\", r.Close, \"LEFT\", -4, 0)", "r.Text:SetPoint(\"TOPLEFT\", r, \"TOPLEFT\", TEXT_X, -8)",
+        "r.Sub:SetPoint(\"TOPLEFT\", r.Text, \"BOTTOMLEFT\", 0, -2)", "r:SetPoint(\"TOPLEFT\", hb, \"TOPLEFT\", 0, -y)"]
+    },
+    {
+      "for": "PolestarSkin (a notice's links)", "in": "addon:Polestar", "file": "UI/GuideFrameBanner.lua",
+      "why": "the links are moved along from where Polestar puts them",
+      "has": ["link:SetPoint(\"TOPLEFT\", banner.Text, \"BOTTOMLEFT\", x, y)"]
+    },
+    {
+      "for": "PolestarSkin (the window's place)", "in": "addon:Polestar", "file": "UI/GuideFrameWindow.lua",
+      "why": "ui.pos is the window's top left corner in its own units",
+      "has": ["if l and y then ns.Set(\"ui.pos\", { l, y }) end",
+        "F:SetPoint(ns.Get(\"ui.growUp\") and \"BOTTOMLEFT\" or \"TOPLEFT\", UIParent, \"BOTTOMLEFT\", pos[1], pos[2])"]
+    },
+    {
+      "for": "PolestarSkin (the menu of guides as the heading)", "in": "addon:Polestar", "file": "UI/TabStyles/TabStyles.lua",
+      "why": "the button is placed by the title's first anchor and sized by the title's width; its own numbers are copied (29 and 18)",
+      "has": ["local _, rel, relPoint, ox = nav.Title:GetPoint(1)", "b:SetPoint(\"LEFT\", rel or nav, relPoint or \"LEFT\", ox - 7, 0)",
+        "textX, back = 7 + 14 + 8, 7", "local tail = (badgeW > 0 and badgeW + 6 or 0) + 10 + 8", "b.Badge = ", "b.Chevron = "]
+    },
+    {
+      "for": "PolestarSkin (the other guide's card)", "in": "addon:Polestar", "file": "UI/OtherTab.lua",
+      "why": "its plain mode, its repaint through OnLeave, and the title hanging on the glyph",
+      "has": ["F.Wash:SetShown(not F.psPlain)", "F:SetScript(\"OnLeave\", function(self) self.psHover = nil; paint() end)",
+        "F.Title:SetPoint(\"TOPLEFT\", F.Icon, \"TOPRIGHT\", 6, 1)", "function O.Layout(width, y)"]
+    },
+    {
+      "for": "PolestarSkin (the class card)", "in": "addon:Polestar", "file": "UI/ClassCard.lua",
+      "why": "the parts that are turned round and where Polestar puts them",
+      "has": ["function CC.Layout(width, c)", "F.Ring:SetPoint(\"TOPLEFT\", F, \"TOPLEFT\", 16,",
+        "F.Badge:SetPoint(\"TOPRIGHT\", F, \"TOPRIGHT\", -10, -10)", "F.Accept:SetPoint(\"RIGHT\", F, \"RIGHT\", -10, 0)",
+        "F.LearnHit:SetPoint(\"TOPLEFT\", F.Learn, \"TOPLEFT\", 0, 0)"]
+    },
+    {
+      "for": "PolestarSkin (the pop-up card)", "in": "addon:Polestar", "file": "UI/ClassToast.lua",
+      "why": "NOT part of the Skin API: the layout post-hooks CT.Place and lays the card's parts out again by their names",
+      "has": ["UI.ClassToast = CT", "function CT.Place(animate)", "CT.frame = f", "local PAD = 14",
+        "layout(f, w:GetWidth() / k)", "f.Stripe = ", "f.Ring = ", "f.Head = text(", "f.Title = text(", "f.Giver = text(",
+        "f.Route = text(", "f.SpellMore = text(", "f.Badge = CreateFrame(", "f.Rule = W.Divider(f)", "f.Close = W.IconButton(",
+        "f.Open = W.Button(", "f.ShowMe = W.Button(", "f.Later = W.Button(", "f.Act = W.Button(", "f.More = W.Button(",
+        "f.Off = W.Button(", "for _, b in ipairs({ f.More, f.Later, f.Off }) do", "local gap = prev == act and 8 or 4"]
+    },
+    {
+      "for": "PolestarSkin (a button's words)", "in": "addon:Polestar", "file": "Theme/Widgets.lua",
+      "why": "a button without a box is placed by where its words end",
+      "has": ["b.Label = label", "b.psPrimary, b.psGhost, b.psDanger = opts.primary, opts.ghost, opts.danger"]
+    },
+    {
+      "for": "PolestarSkin (the pop-up card's place)", "in": "addon:Polestar", "file": "UI/Toasts.lua",
+      "why": "the setting toasts.headsup.place and its values",
+      "has": ["headsup = look({ seconds = 0, place = \"above\""]
+    },
+    {
+      "for": "Bags (Polestar's marks)", "in": "addon:Polestar", "file": "Core/BagSlots.lua",
+      "why": "Polestar hands its painter to a global EUI_Bags table, which Bags.lua puts up when it isn't there",
+      "has": ["local B = _G.EUI_Bags", "B.RegisterItemOverlayIcon(\"Polestar\", paintEllesmere)",
+        "if not registerEllesmere() then ns.RegisterEvent(\"ADDON_LOADED\", onEllesmereLoaded) end"]
+    },
+    {
+      "for": "Bags (item buttons)", "in": "blizzard", "file": "Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua",
+      "why": "a button reads its bag from its parent's ID; the refresh Bags.lua mirrors; how bags open and close",
+      "has": ["return self.bagID or self:GetParent():GetID();", "function ContainerFrameMixin:UpdateItems()",
+        "itemButton:UpdateCooldown(texture);", "itemButton:SetMatchesSearch(not isFiltered);",
+        "function ContainerFrame_SetFullScreenFrame(frame)", "function IsBagOpen(id)", "function ToggleAllBags()",
+        "function OpenAllBags(frame, forceUpdate)"]
+    },
+    {
+      "for": "Bags (templates)", "in": "blizzard", "file": "Blizzard_UIPanels_Game/Mainline/ContainerFrame.xml",
+      "why": "the item button and money templates, and the money frame's border that is hidden",
+      "has": ["name=\"ContainerFrameItemButtonTemplate\"", "name=\"ContainerMoneyFrameTemplate\"", "parentKey=\"Border\""]
+    },
+    {
+      "for": "Bags (the bank)", "in": "blizzard", "file": "Blizzard_UIPanels_Game/Mainline/BankFrameTemplates.lua",
+      "why": "hiding Blizzard's bank frame ends the visit, so it is shrunk instead",
+      "has": ["C_Bank.CloseBankFrame();", "OpenAllBags(self);", "function BankFrameBaseMixin:GetActiveBankType()"]
+    },
+    {
+      "for": "AuctionPrices (the sell tab)", "in": "blizzard", "file": "Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseItemSellFrame.lua",
+      "why": "where the game fills in a price itself, AuctionPrices stays out of it",
+      "has": ["C_AuctionHouse.ShouldAutoPopulatePrice()"]
+    },
+    {
+      "for": "MapMarks (Polestar's own marks off)", "in": "addon:Polestar", "file": "Maps/Maps.lua",
+      "why": "the three settings switched off while Map Marks draws flight masters, dungeon doors and docks itself",
+      "has": ["dungeonPins = false,", "taxiPins = false,", "dockPins = false,"]
+    },
+    {
+      "for": "MapMarks (Polestar's own marks off)", "in": "addon:Polestar", "file": "Core/Init.lua",
+      "why": "a setting written through Polestar.Set is redrawn by Polestar itself",
+      "has": ["ns.Fire(\"SETTING_CHANGED\", path, ns.Get(path))"]
+    },
+    {
+      "for": "QuestTracker (focus by itself)", "in": "blizzard", "file": "Blizzard_FrameXMLUtil/Blizzard_FrameXMLUtil.toc",
+      "why": "retail's own code for it isn't loaded on this client; if that changes, the tracker's copy of its rules can go",
+      "has": ["Blizzard_QuestSuperTracking.lua [AllowLoadGameType mainline]"]
+    },
+    {
+      "for": "QuestTracker (the waypoint in the world)", "in": "blizzard", "file": "Blizzard_QuestNavigation/SuperTrackedFrame.lua",
+      "why": "the game's marker for the focused quest, which the tracker's focusing is for",
+      "has": ["self:RegisterEvent(\"SUPER_TRACKING_CHANGED\");", "C_SuperTrack.GetHighestPrioritySuperTrackingType()",
+        "[Enum.NavigationState.Invalid] = 0.0,", "function SuperTrackedFrameMixin:SetTargetAlphaForState(state, alpha)",
+        "if not C_Navigation.HasValidScreenPosition() then"]
+    },
+    {
+      "for": "TerrainMap (the map's own panning)", "in": "blizzard", "file": "Blizzard_MapCanvas/MapCanvas_ScrollContainerMixin.lua",
+      "why": "Blizzard pans the map in the scroll container's OnUpdate; names are placed after it",
+      "has": ["function MapCanvasScrollControllerMixin:OnUpdate(elapsed)", "self.Child:SetScale(self.currentScale);"]
+    },
+    {
+      "for": "TerrainMap (area names)", "in": "blizzard", "file": "Blizzard_SharedMapDataProviders/AreaLabelDataProvider.lua",
+      "why": "how Blizzard names the map under the cursor and colours a zone's levels",
+      "has": ["C_Map.GetMapInfoAtPosition(mapID, normalizedCursorX, normalizedCursorY)", "C_Map.GetMapLevels(positionMapInfo.mapID)"]
+    }
+  ]
+}

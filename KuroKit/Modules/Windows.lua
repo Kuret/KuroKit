@@ -27,6 +27,7 @@ local M = ns:NewModule("Windows", {
 
 -- Blizzard windows (those that don't exist on this client are skipped).
 local WINDOWS = {
+    "KuroKitBags", "KuroKitBank", -- (our own bag and bank windows, Modules/Bags.lua)
     "CharacterFrame", "PlayerSpellsFrame", "SpellBookFrame", "ProfessionsBookFrame", "ProfessionsFrame",
     "TradeSkillFrame", "CraftFrame", "FriendsFrame", "CommunitiesFrame", "LFGParentFrame", "PVEFrame",
     "PVPParentFrame", "EncounterJournal", "AchievementFrame", "CollectionsJournal", "WorldMapFrame",
@@ -90,6 +91,8 @@ local function Place(frame, x, y)
 end
 
 local function Apply(frame)
+    -- (a window another module has put out of the way for now: Blizzard's bank under ours)
+    if ns.windowsLeave and ns.windowsLeave[frame] then return end
     local name = managed[frame]
     local saved = name and Saved(name)
     if not saved or frame.isMaximized then return end
@@ -275,5 +278,6 @@ end
 
 function M:OnEnable()
     Scan()
+    ns.ScanWindows = Scan -- (for a window of our own made after this)
     ns:On("ADDON_LOADED", Scan) -- windows of load-on-demand addons
 end

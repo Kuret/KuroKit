@@ -138,16 +138,30 @@ class Game:
             file_id = -1
             for i in range(count):
                 file_id += deltas[i] + 1
-                # (several rows can hold one file, per language: the first one that is for enUS or every
-                # language counts)
-                if file_id not in table and (locale & 0x2 or locale == 0xffffffff):
-                    table[file_id] = d[keys + 16 * i:keys + 16 * i + 16]
+                # (several rows can hold one file, per language and per kind of content: those for enUS or
+                # every language count, in the root's order; the first of them stored here is read)
+                if locale & 0x2 or locale == 0xffffffff:
+                    key = d[keys + 16 * i:keys + 16 * i + 16]
+                    known = table.get(file_id)
+                    if known is None:
+                        table[file_id] = key
+                    elif isinstance(known, bytes):
+                        if known != key:
+                            table[file_id] = [known, key]
+                    elif key not in known:
+                        known.append(key)
         self.root = table
 
     def read(self, file_id, gaps=False):
         if self.root is None:
             self._root()
         ckey = self.root.get(file_id)
+        if isinstance(ckey, list):
+            for key in ckey:
+                data = self.content(key, gaps)
+                if data is not None:
+                    return data
+            return None
         return self.content(ckey, gaps) if ckey else None
 
 

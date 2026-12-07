@@ -1,0 +1,25 @@
+name: Boss spots
+description: Share the boss spots KuroKit kept for you in dungeons, so everyone gets the marks on the dungeon maps.
+title: "Boss spots"
+labels: ["boss-spots"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In the game, type `/kk dungeoncard share`, copy the line it shows (Ctrl+C) and paste it below.
+        The line holds only dungeons, bosses and places on the map: no names of players or characters.
+  - type: textarea
+    id: spots
+    attributes:
+      label: The line from /kk dungeoncard share
+      description: It starts with "KuroKit boss spots 1".
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything to add (optional)
+      description: For example a boss that was somewhere else than its mark, or a spot you are not sure of.
+    validations:
+      required: false

@@ -37,6 +37,10 @@
 -- tools/dungeon_pins.json). A mark can be set by hand too: right-click a boss
 -- on the card, then click its spot on the map (db.placed[dungeon][boss] =
 -- { floor, x, y, at }, over any other; right-click the mark to take it away).
+-- Sharing: /kk dungeoncard share shows those spots (the ones KuroKit's data
+-- doesn't have, and every one set by hand) as one line of text to copy, to
+-- paste in KuroKit's "Boss spots" issue form: dungeon, boss and place only,
+-- no names of players. tools/dungeon_spots.py reads such lines back.
 -- Cost: nothing outside dungeons while the card is closed; inside, a look at
 -- each death in the combat log.
 local _, ns = ...
@@ -198,6 +202,76 @@ local function LevelText(level)
 end
 
 local MapUp, Focus, Arm
+local SHARE_FORM = "github.com/Kuret/KuroKit/issues/new?template=boss-spots.yml"
+local hinted                             -- the hint about sharing said this session
+
+-- The spots kept in game worth sharing: those set by hand (a correction too), and those learned where KuroKit's
+-- data has no mark. -> { "key~boss~p~floor~x~y" or "key~boss~d~x~y~z", ... }
+local function Shareable()
+    local out, have = {}, {}
+    for _, data in pairs(ns.DungeonMaps or {}) do
+        for _, pin in ipairs(data.pins or {}) do have[data.key .. "~" .. pin.boss] = true end
+    end
+    local function Clean(s) return (tostring(s):gsub("[~;|]", " ")) end
+    for key, bosses in pairs(M.db.placed or {}) do
+        for boss, at in pairs(bosses) do
+            out[#out + 1] = ("%s~%s~p~%d~%.4f~%.4f"):format(Clean(key), Clean(boss), at.floor, at.x, at.y)
+        end
+    end
+    for key, bosses in pairs(M.db.spots or {}) do
+        for boss, at in pairs(bosses) do
+            local placed = M.db.placed and M.db.placed[key] and M.db.placed[key][boss]
+            if not placed and not have[key .. "~" .. boss] then
+                out[#out + 1] = ("%s~%s~d~%.1f~%.1f~%.1f"):format(Clean(key), Clean(boss), at.x, at.y, at.z or 0)
+            end
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+local function Share()
+    local spots = Shareable()
+    if #spots == 0 then
+        ns:Print("Dungeon Card: no boss spots to share yet (place a boss's mark by hand, or kill a boss inside "
+            .. "where the game tells KuroKit where you are)")
+        return
+    end
+    local version = C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("KuroKit", "Version") or "?"
+    local line = ("KuroKit boss spots 1 (v%s): %s"):format(version, table.concat(spots, "; "))
+    if not StaticPopupDialogs.KUROKIT_SHARE_SPOTS then
+        StaticPopupDialogs.KUROKIT_SHARE_SPOTS = {
+            text = "%s",
+            button1 = OKAY,
+            hasEditBox = true,
+            editBoxWidth = 360,
+            maxLetters = 0,
+            timeout = 0,
+            whileDead = true,
+            hideOnEscape = true,
+            OnShow = function(self, data)
+                local box = self.editBox or self.EditBox
+                if box then
+                    box:SetText(data or "")
+                    box:HighlightText()
+                    box:SetFocus()
+                end
+            end,
+            EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+        }
+    end
+    StaticPopup_Show("KUROKIT_SHARE_SPOTS", ("%d boss spot%s to share. Copy the line (Ctrl+C) and paste it in "
+        .. "KuroKit's "
+        .. "Boss spots form:\n%s"):format(#spots, #spots == 1 and "" or "s", SHARE_FORM), nil, line)
+end
+
+-- A spot kept: once a session, where to share it.
+local function Hint()
+    if hinted then return end
+    hinted = true
+    ns:Print("Dungeon Card: a boss's spot is kept. /kk dungeoncard share gives a line to send them to KuroKit's "
+        .. "author, so others get the marks too.")
+end
 
 local function Layout()
     if not (card and current) then return end
@@ -355,6 +429,7 @@ MapUp = function()
             M.db.placed = M.db.placed or {}
             M.db.placed[key] = M.db.placed[key] or {}
             M.db.placed[key][boss] = { floor = floor, x = x, y = y, at = time() }
+            Hint()
             MapUp()
         end,
         onUnplace = function(boss)
@@ -509,6 +584,7 @@ local function OnDeath()
                 M.db.spots[visit] = M.db.spots[visit] or {}
                 M.db.spots[visit][boss.name] = { x = math.floor(wx * 10 + 0.5) / 10, y = math.floor(wy * 10 + 0.5) / 10,
                     z = wz and math.floor(wz * 10 + 0.5) / 10 or nil, at = time() }
+                Hint()
             end
             if card and card:IsShown() then Layout() end
             return
@@ -547,6 +623,7 @@ local function MapShown()
 end
 
 function M:OnSlash(args)
+    if type(args) == "string" and args:lower():match("^%s*share") then ns.safecall(Share) return end
     local d = Dungeons()
     if not d then ns:Print("Dungeon Card: needs Polestar") return end
     local count, bosses = 0, 0

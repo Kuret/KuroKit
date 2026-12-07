@@ -1062,7 +1062,8 @@ end
 
 -- The guide's step: while the guide stands in for the tracker the waypoint in the world follows it, on every
 -- step. Where Polestar's target (Polestar.Nav.API.Target, its public navigation API) is a quest that is in the
--- log, that quest has the focus: the game's own marker for it. Else (a quest to take, things to buy, a place to
+-- log, that quest has the focus: the game's own marker for it (on the route's last leg: before, a boat or a flight
+-- ahead, the pin at the leg's end, as for any target). Else (a quest to take, things to buy, a place to
 -- go) a pin of ours where the arrow leads: the end of the leg it is on while a route is followed (the flight
 -- master, the dock), the target itself on the last leg. Polestar tells us when its target or route changes
 -- (Follow; `pin`: its own "Blizzard waypoint" setting steps aside while we do this). Without Polestar's
@@ -1238,7 +1239,10 @@ local function Point()
     local ok, t = pcall(function() return nav and nav.Target() end)
     t = ok and type(t) == "table" and t or nil
     local quest = t and t.quest or (not nav and guideQuest) or nil
-    if quest and C_QuestLog.GetLogIndexForQuestID(quest) then
+    -- (a route with legs still ahead, a boat or a flight: the pin at the leg's end first, even for a quest in the
+    -- log, whose own marker would point straight across the sea; the quest once on the last leg)
+    local leg = t and type(t.next) == "table" and type(t.next.map) == "number"
+    if quest and not leg and C_QuestLog.GetLogIndexForQuestID(quest) then
         if quest == guideApplied then return end
         local focused = C_SuperTrack.GetSuperTrackedQuestID() or 0
         if focused ~= quest and not OursToMove() then return end

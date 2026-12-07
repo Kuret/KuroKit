@@ -255,3 +255,15 @@ env.fire("USER_WAYPOINT_UPDATED")
 env.target(lua.table(map=1418, x=0.8, y=0.8))
 assert abs(env.userPin().position.x - 0.2) < 1e-9, "the player's pin was moved"
 print("10 ok: a pin left from before is the guide's to move; one the player is seen setting stays")
+
+# A quest in the log on a route with a boat ahead: the pin at the dock first, the quest once on the last leg.
+env = lua.execute(HARNESS, False)
+env.nav()
+env.later()
+env.standIn(True)
+env.guide(11)
+env.target(lua.table(map=1445, x=0.6, y=0.5, quest=11, next=lua.table(map=1437, x=0.05, y=0.6)))
+assert env.userPin() is not None and env.userPin().uiMapID == 1437 and env.focus() == 0, (env.focus(), env.userPin())
+env.target(lua.table(map=1445, x=0.6, y=0.5, quest=11))
+assert env.focus() == 11 and env.userPin() is None, (env.focus(), env.userPin())
+print("11 ok: a quest in the log across the sea: the pin at the dock first, the quest's own marker on the last leg")

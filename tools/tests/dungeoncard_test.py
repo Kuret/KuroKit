@@ -88,6 +88,10 @@ local where
 function UnitPosition() if where then return where[1], where[2], where[3] end end
 function time() return 5000 end
 function GetCursorPosition() return 300, 300 end
+StaticPopupDialogs, OKAY = {}, "Okay"
+local shared
+function StaticPopup_Show(name, text, _, data) shared = { name = name, text = text, data = data } end
+C_AddOns = { GetAddOnMetadata = function() return "0.13.0" end }
 local inside, instanceID = false, 0
 function IsInInstance() return inside, inside and "party" or "none" end
 function GetInstanceInfo() return "x", "party", 1, "", 5, 0, false, instanceID end
@@ -202,6 +206,7 @@ return {
     die = function(guid) deathGuid = guid fire("COMBAT_LOG_EVENT_UNFILTERED") end,
     mapShow = function() WorldMapFrame.shown = true WorldMapFrame.scripts.OnShow() end,
     later = function(s) now = now + s end,
+    shared = function() return shared end,
     wheel = function(delta)
         for _, f in ipairs(frames) do
             if f.scripts.OnMouseWheel and f.scripts.OnMouseDown then f.scripts.OnMouseWheel(f, delta) end
@@ -363,3 +368,14 @@ mine.scripts["OnClick"](mine, "RightButton")
 assert "Faldrim Anvilmar" not in env.module.db.placed["hot"]
 assert "Faldrim Anvilmar" not in {p.boss for p in env.pins().values()}
 print("8 ok: a boss's mark set by hand (right-click on the card, click on the map) and taken away again")
+
+# 9: sharing: every spot set by hand and every learned one the data has no mark for, as one line; no names of players
+head = [h for h in env.heads().values() if "Faldrim" in h.name.text][0]
+head.scripts["OnClick"](head, "RightButton")
+env.click()
+env.module.OnSlash(env.module, "share")
+line = env.shared().data
+assert line.startswith("KuroKit boss spots 1 (v0.13.0): "), line
+assert "hot~Faldrim Anvilmar~p~1~" in line and "hot~Plunder~d~266.7~0.0~10.0" in line, line
+assert "Boss spots form" in env.shared().text
+print("9 ok: /kk dungeoncard share gives the spots set by hand and those learned as one line to copy")

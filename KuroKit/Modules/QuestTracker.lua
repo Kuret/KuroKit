@@ -1060,30 +1060,224 @@ local function Guide()
     if ns.GuideShown then return ns.GuideShown() end
 end
 
--- The guide's quest: the quest of the goal Polestar's guide is on, which the Polestar Skin module tells on
--- every pass of its layout (ns.GuideQuest). While the guide stands in for the tracker that quest has the
--- focus, so the waypoint in the world follows the guide: taken once for each quest the guide comes to (a
--- quest focused by hand after that is left until the guide moves on), from another quest but not from a
--- map pin or a waypoint of your own, and only once the quest is in the log (a goal to accept one has
--- nothing to focus yet). Out of combat.
+-- The guide's step: while the guide stands in for the tracker the waypoint in the world follows it, on every
+-- step. Where Polestar's target (Polestar.Nav.API.Target, its public navigation API) is a quest that is in the
+-- log, that quest has the focus: the game's own marker for it. Else (a quest to take, things to buy, a place to
+-- go) a pin of ours where the arrow leads: the end of the leg it is on while a route is followed (the flight
+-- master, the dock), the target itself on the last leg. Polestar tells us when its target or route changes
+-- (Follow; `pin`: its own "Blizzard waypoint" setting steps aside while we do this). Without Polestar's
+-- navigation, the quest the guide's layout tells (ns.GuideQuest, Modules/PolestarSkin.lua) has the focus.
+-- Moved from another quest, from nothing and from our own pin, never from a pin you set (one seen being set while
+-- KuroKit runs that isn't ours, kept in db.playerPin; a pin of unknown origin, left from before, counts as the
+-- guide's); and once for each
+-- step: a quest is focused once for each quest the guide comes to, a pin placed once for each target, so a
+-- quest you focus by hand, or a pin you take away, stays so until the guide's target moves on. Out of combat.
+-- While the waypoint shows the way (the guide's quest focused, or our pin followed, and the Graphics module's
+-- waypoint in the world drawn), Polestar's arrow steps aside: we follow with `shows`, and Polestar's own
+-- setting for it ("Let a following addon show the way", nav.arrowToFollower) is on while the guide stands in,
+-- put back as it was after (M.db.arrowLent). Where there is no waypoint (a pin the game won't take, one you
+-- took away), the arrow is back.
 local guideQuest, guideApplied
+local guidePin, guideKey, guideDismissed -- our pin { map, x, y }; the target it stands for; a target whose pin went
+local guideFollowing, guideShows = false, false
+local NAV_OWNER = "KuroKit"
 local function GuideMode()
     return M.db.collapsed and Guide() == true
 end
 
-local function FollowGuide()
-    local id = guideQuest
-    if not id or id == guideApplied or not GuideMode() then return end
+local function NavAPI()
+    local polestar = rawget(_G, "Polestar")
+    local nav = type(polestar) == "table" and type(polestar.Nav) == "table" and polestar.Nav.API
+    if type(nav) == "table" and (tonumber(nav.minor) or 0) >= 1 and type(nav.Target) == "function"
+        and type(nav.Follow) == "function" then
+        return nav
+    end
+end
+
+local PIN_NEAR = 8 -- yards: the game's pin this close to ours is ours
+
+-- A point of a map in the world: continent, x, y (nil where the game can't place it).
+local function InWorld(map, x, y)
+    if not (C_Map.GetWorldPosFromMapPos and CreateVector2D and map and x and y) then return nil end
+    local ok, cont, pos = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))
+    if not (ok and cont and pos) then return nil end
+    local wx, wy = pos:GetXY()
+    return cont, wx, wy
+end
+
+-- The game's pin is the one put here: the same map and point, or (the game keeps a pin on another map than the one
+-- it was set on now and then: a sub-zone's, a continent's) the same place in the world, within a few yards.
+local function OurPin()
+    local at, get = guidePin, C_Map.GetUserWaypoint
+    if not (at and get) then return false end
+    local p = get()
+    if not (p and p.uiMapID and p.position) then return false end
+    local x, y = p.position.x, p.position.y
+    if p.position.GetXY then x, y = p.position:GetXY() end
+    if x == nil or y == nil then return false end
+    if p.uiMapID == at[1] and math.abs(x - at[2]) < 1e-4 and math.abs(y - at[3]) < 1e-4 then return true end
+    local c1, x1, y1 = InWorld(p.uiMapID, x, y)
+    local c2, x2, y2 = InWorld(at[1], at[2], at[3])
+    return c1 ~= nil and c1 == c2 and (x1 - x2) ^ 2 + (y1 - y2) ^ 2 < PIN_NEAR * PIN_NEAR
+end
+
+local function Tracking()
+    return C_SuperTrack.IsSuperTrackingUserWaypoint and C_SuperTrack.IsSuperTrackingUserWaypoint() or false
+end
+
+local function DropPin()
+    if guidePin and OurPin() and C_Map.ClearUserWaypoint then C_Map.ClearUserWaypoint() end
+    guidePin = nil
+    M.db.guidePin = nil
+end
+
+-- The game's pin, if any: map, x, y.
+local function GamePin()
+    local p = C_Map.GetUserWaypoint and C_Map.GetUserWaypoint()
+    if not (p and p.uiMapID and p.position) then return nil end
+    local x, y = p.position.x, p.position.y
+    if p.position.GetXY then x, y = p.position:GetXY() end
+    if x == nil or y == nil then return nil end
+    return p.uiMapID, x, y
+end
+
+-- Two points of maps at the same place in the world (within PIN_NEAR yards).
+local function SamePlace(m1, x1, y1, m2, x2, y2)
+    if m1 == m2 and math.abs(x1 - x2) < 1e-4 and math.abs(y1 - y2) < 1e-4 then return true end
+    local c1, wx1, wy1 = InWorld(m1, x1, y1)
+    local c2, wx2, wy2 = InWorld(m2, x2, y2)
+    return c1 ~= nil and c1 == c2 and (wx1 - wx2) ^ 2 + (wy1 - wy2) ^ 2 < PIN_NEAR * PIN_NEAR
+end
+
+-- The game's pin is one the player set (seen being set while KuroKit ran, not by us).
+local function PlayerPin()
+    local mine, map, x, y = M.db.playerPin, GamePin()
+    if not (type(mine) == "table" and map) then return false end
+    return SamePlace(map, x, y, mine[1], mine[2], mine[3])
+end
+
+-- A pin set or cleared: one that isn't ours is the player's (or another addon's) and is left alone after.
+local function PinChanged()
+    local map, x, y = GamePin()
+    if not map then
+        M.db.playerPin = nil
+    elseif not OurPin() then
+        M.db.playerPin = { map, x, y }
+    end
+end
+local pinWatched
+
+-- What has the focus now is the guide's to move: a quest (the guide moves on from it), nothing, our own pin, or
+-- a pin of unknown origin; not a pin the player set.
+local function OursToMove()
+    if (C_SuperTrack.GetSuperTrackedQuestID() or 0) ~= 0 then return true end
+    if not C_SuperTrack.IsSuperTrackingAnything() then return true end
+    return Tracking() and (OurPin() or not PlayerPin())
+end
+
+-- Polestar's own setting that lets a following addon show the way: on while the guide stands in, else put back.
+local function LendArrow(on)
+    local polestar = rawget(_G, "Polestar")
+    if not (type(polestar) == "table" and type(polestar.Get) == "function" and type(polestar.Set) == "function") then
+        return
+    end
+    if on and not M.db.arrowLent then
+        local ok, was = pcall(polestar.Get, "nav.arrowToFollower")
+        if ok and not was then
+            M.db.arrowLent = true
+            pcall(polestar.Set, "nav.arrowToFollower", true)
+        end
+    elseif not on and M.db.arrowLent then
+        M.db.arrowLent = nil
+        pcall(polestar.Set, "nav.arrowToFollower", false)
+    end
+end
+
+-- Following Polestar's target; `shows`: the waypoint shows the way now, so the arrow steps aside.
+local GuidePoint
+local function Follow(on, shows)
+    local nav = NavAPI()
+    shows = on and shows and true or false
+    if not nav or (on == guideFollowing and shows == guideShows) then return end
+    guideFollowing, guideShows = on, shows
+    if on then
+        nav.Follow(NAV_OWNER, function() ns:OutOfCombat(GuidePoint) end, { pin = true, shows = shows })
+    elseif nav.Unfollow then
+        nav.Unfollow(NAV_OWNER)
+    end
+end
+
+-- Whether the waypoint shows the guide's way now: the guide's quest has the focus, or our pin is followed.
+local function Showing()
+    if ns.WaypointShown and not ns.WaypointShown() then return false end
+    local focused = C_SuperTrack.GetSuperTrackedQuestID() or 0
+    if focused ~= 0 then return focused == guideApplied end
+    return guidePin ~= nil and Tracking() and OurPin()
+end
+
+local function Point()
     if not (C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID and C_SuperTrack.IsSuperTrackingAnything) then
         return
     end
-    ns:OutOfCombat(function()
-        if guideQuest ~= id or not GuideMode() or not C_QuestLog.GetLogIndexForQuestID(id) then return end
+    -- (pins set from now on: the player's, unless ours)
+    if not pinWatched then
+        pinWatched = true
+        ns:On("USER_WAYPOINT_UPDATED", function() PinChanged() end)
+    end
+    -- (after a /reload: our pin from before, as kept)
+    if not guidePin and type(M.db.guidePin) == "table" and #M.db.guidePin == 3 then guidePin = M.db.guidePin end
+    if not GuideMode() then
+        Follow(false)
+        DropPin()
+        LendArrow(false)
+        return
+    end
+    Follow(true, guideShows)
+    LendArrow(true)
+    local nav = NavAPI()
+    local ok, t = pcall(function() return nav and nav.Target() end)
+    t = ok and type(t) == "table" and t or nil
+    local quest = t and t.quest or (not nav and guideQuest) or nil
+    if quest and C_QuestLog.GetLogIndexForQuestID(quest) then
+        if quest == guideApplied then return end
         local focused = C_SuperTrack.GetSuperTrackedQuestID() or 0
-        if focused == 0 and C_SuperTrack.IsSuperTrackingAnything() then return end
-        guideApplied = id
-        if focused ~= id then pcall(C_SuperTrack.SetSuperTrackedQuestID, id) end
-    end)
+        if focused ~= quest and not OursToMove() then return end
+        guideApplied = quest
+        if focused ~= quest then pcall(C_SuperTrack.SetSuperTrackedQuestID, quest) end
+        DropPin()
+        return
+    end
+    if not (t and type(t.map) == "number" and C_Map.SetUserWaypoint and UiMapPoint
+        and UiMapPoint.CreateFromCoordinates and C_SuperTrack.SetSuperTrackedUserWaypoint) then
+        return
+    end
+    local key = ("%d:%.4f:%.4f"):format(t.map, t.x or 0, t.y or 0)
+    -- (our pin taken away, or no longer followed: that target's pin stays away)
+    if guidePin and not (OurPin() and Tracking()) then
+        guidePin = nil
+        M.db.guidePin = nil
+        guideDismissed = guideKey
+    end
+    if key == guideDismissed or not OursToMove() then return end
+    local at = type(t.next) == "table" and type(t.next.map) == "number" and t.next or t
+    guideKey = key
+    if guidePin and guidePin[1] == at.map and math.abs(guidePin[2] - at.x) < 1e-4
+        and math.abs(guidePin[3] - at.y) < 1e-4 then
+        return
+    end
+    if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(at.map) then return end
+    -- (known as ours before the game is told, so the pin's event doesn't take it for the player's; kept: the game
+    -- keeps the pin over a /reload or a new log-in, and it must still be known as ours then)
+    M.db.playerPin = nil
+    guidePin, guideApplied = { at.map, at.x, at.y }, nil
+    M.db.guidePin = { at.map, at.x, at.y }
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(at.map, at.x, at.y))
+    pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+end
+
+function GuidePoint()
+    Point()
+    if GuideMode() and C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID then Follow(true, Showing()) end
 end
 
 -- (a pass of the guide without a quest, a goal to walk somewhere, leaves the last one standing)
@@ -1091,7 +1285,7 @@ function ns.GuideQuest(id)
     if type(id) ~= "number" or id <= 0 then return end
     if id ~= guideQuest then guideApplied = nil end
     guideQuest = id
-    FollowGuide()
+    ns:OutOfCombat(GuidePoint)
 end
 
 local function UpdateQuestButton()
@@ -1154,12 +1348,12 @@ local function BuildQuestButton()
             M.db.collapsed = true
             ns.SetGuideShown(true)
             guideApplied = nil
-            FollowGuide()
         elseif guide then
             ns.SetGuideShown(false)
         else
             M.db.collapsed = false
         end
+        ns:OutOfCombat(GuidePoint)
         UpdateQuestButton()
         QuestButtonTooltip(self)
         M:Refresh()
@@ -1222,10 +1416,12 @@ end
 -- handed in, abandoned or untracked, the tracked quest nearest by (as the game measures it) takes the
 -- focus, so that there is a waypoint without a click. Not after "Stop Focusing": that stays off until a
 -- quest is accepted, tracked or focused by hand. (While Polestar's guide stands in for the tracker, the
--- guide's own quest comes first: see "The guide's quest" above.)
+-- guide's step has it: see "The guide's step" above.)
 local function TakeFocus(id)
     if type(id) ~= "number" or id <= 0 then return end
     ns:OutOfCombat(function()
+        -- (the guide standing in: what has the focus is the guide's step's)
+        if GuideMode() then return GuidePoint() end
         if C_SuperTrack.IsSuperTrackingAnything() or not C_QuestLog.GetLogIndexForQuestID(id) then return end
         if C_QuestLog.IsQuestTask and C_QuestLog.IsQuestTask(id) then return end
         pcall(C_SuperTrack.SetSuperTrackedQuestID, id)
@@ -1249,10 +1445,10 @@ end
 -- `but`: a quest on its way out of the log, which may still be listed.
 local function PickFocus(but)
     ns:OutOfCombat(function()
+        -- (the guide standing in: what has the focus is the guide's step's)
+        if GuideMode() then return GuidePoint() end
         if C_SuperTrack.IsSuperTrackingAnything() then return end
-        -- (the guide's own quest first, while the guide stands in for the tracker)
-        local id = GuideMode() and guideQuest ~= but and guideQuest and C_QuestLog.GetLogIndexForQuestID(guideQuest)
-            and guideQuest or NearestTracked(but)
+        local id = NearestTracked(but)
         if id then pcall(C_SuperTrack.SetSuperTrackedQuestID, id) end
     end)
 end
@@ -1278,8 +1474,12 @@ local function WatchFocus()
     end)
     ns:On("QUEST_TURNED_IN", function(_, id) DropFocus(id) end)
     ns:On("QUEST_REMOVED", function(_, id) DropFocus(id) end)
-    -- (at login, once the quest log has been read)
-    C_Timer.After(4, function() PickFocus() end)
+    -- (at login, once the quest log has been read; Polestar's arrow setting put back if the guide no longer
+    -- stands in)
+    C_Timer.After(4, function()
+        PickFocus()
+        ns:OutOfCombat(GuidePoint)
+    end)
 end
 
 -- /kk questtracker waypoint: what the game's waypoint in the world has to go on, link by link.
@@ -1290,6 +1490,33 @@ local function Told(call, ...)
     local said = {}
     for i = 2, math.max(2, #got) do said[#said + 1] = tostring(got[i]) end
     return table.concat(said, ", ")
+end
+
+-- What the guide's waypoint sees: Polestar's target and the leg's end, our pin and the game's, what is followed.
+local function GuideReport()
+    local nav = NavAPI()
+    ns:Print(("Guide waypoint: guide in the tracker's place %s; Polestar's navigation %s"):format(
+        tostring(GuideMode()), nav and "there" or "missing"))
+    local ok, t = pcall(function() return nav and nav.Target() end)
+    t = ok and type(t) == "table" and t or nil
+    local function Spot(s)
+        return s and ("map %s at %.4f, %.4f%s"):format(tostring(s.map), s.x or 0, s.y or 0,
+            s.title and (" (" .. tostring(s.title) .. ")") or "") or "none"
+    end
+    ns:Print("  Polestar's target: " .. Spot(t) .. (t and t.quest and (", quest " .. t.quest) or ""))
+    ns:Print("  the end of the leg the arrow is on: " .. Spot(t and t.next))
+    ns:Print(("  our pin: %s; the game's: %s"):format(
+        guidePin and ("map %d at %.4f, %.4f"):format(guidePin[1], guidePin[2], guidePin[3]) or "none",
+        (function()
+            local p = C_Map.GetUserWaypoint and C_Map.GetUserWaypoint()
+            if not (p and p.position) then return "none" end
+            local x, y = p.position.x, p.position.y
+            if p.position.GetXY then x, y = p.position:GetXY() end
+            return ("map %s at %.4f, %.4f"):format(tostring(p.uiMapID), x or 0, y or 0)
+        end)()))
+    ns:Print(("  ours %s; followed %s; focused quest %s; showing the way %s; this target's pin taken away %s"):format(
+        tostring(OurPin()), tostring(Tracking()), tostring(C_SuperTrack.GetSuperTrackedQuestID() or 0),
+        tostring(Showing()), tostring(guideKey ~= nil and guideKey == guideDismissed)))
 end
 
 local function WaypointReport()
@@ -1377,6 +1604,7 @@ end
 function M:OnSlash(args)
     if (args or ""):lower():match("^art") then DumpArt() return end
     if (args or ""):lower():match("^way") then ns.safecall(WaypointReport) return end
+    if (args or ""):lower():match("^guide") then ns.safecall(GuideReport) return end
     local otf = ObjectiveTrackerFrame
     ns:Print(("started %s; Blizzard tracker %s (alpha %s, shown %s); ours shown %s"):format(
         tostring(tracker ~= nil), otf and "exists" or "MISSING", otf and tostring(otf:GetAlpha()) or "-",

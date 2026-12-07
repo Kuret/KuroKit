@@ -32,6 +32,14 @@
 -- wherever the game has a place on screen for it. The option is KuroKit's
 -- own setting; where the game setting does exist it is set along.
 -- Which quest is focused is the quest tracker's (Modules/QuestTracker.lua).
+--
+-- Interact with what's in front of you (the idea of the Lueur addon, MIT, without its own glow): the game's
+-- own soft targeting, which the controller has, for the keyboard and mouse too. The Interact key ("Interact
+-- with target" in the game's key bindings) then takes the nearest usable thing in front of you, an ore vein,
+-- a herb, a chest, a quest object, an NPC, and the game puts its icon over it. Its settings are lent for the
+-- session (temporary game settings, which the game never saves) and given back in a fight, in an instance and
+-- with the game's gamepad interface, which lends its own; the fishing mode (Modules/Fishing.lua) holds them
+-- while the line is out (ns.InteractHold) and lends its own.
 local _, ns = ...
 local M
 
@@ -91,9 +99,50 @@ end
 
 local function GetWaypoint() return M.db.waypoint ~= false end
 
+-- For the quest tracker: whether the waypoint in the world is drawn (so it can show the guide's way).
+function ns.WaypointShown() return not (M and M.db) or M.db.waypoint ~= false end
+
 local function SetWaypoint(value)
     M.db.waypoint = value and true or false
     ns:OutOfCombat(Waypoint)
+end
+
+local INTERACT = { SoftTargetInteract = "3", SoftTargetInteractArc = "1", SoftTargetInteractRange = "10",
+    SoftTargetIconGameObject = "1", SoftTargetIconInteract = "1" }
+local interactLent, interactHeld, interactFight = false, false, false
+
+local function InteractWanted()
+    if not (M and M.db) or M.db.interact == false or interactHeld or interactFight or InCombatLockdown() then
+        return false
+    end
+    if ns.PadInterface and ns.PadInterface() then return false end
+    local inside, kind = IsInInstance()
+    return not (inside and kind ~= "none")
+end
+
+local function Interact()
+    if not (C_CVar and C_CVar.SetTempCVar and C_CVar.RemoveTempCVar) then return end
+    local want = InteractWanted()
+    if want == interactLent then return end
+    for cvar, value in pairs(INTERACT) do
+        if GetCVar(cvar) ~= nil then
+            if want then pcall(C_CVar.SetTempCVar, cvar, value) else pcall(C_CVar.RemoveTempCVar, cvar) end
+        end
+    end
+    interactLent = want
+end
+
+-- For the fishing mode: while it holds (true), the game's own settings are back, for it to lend its own.
+function ns.InteractHold(on)
+    interactHeld = on and true or false
+    Interact()
+end
+
+local function GetInteract() return M.db.interact ~= false end
+
+local function SetInteract(value)
+    M.db.interact = value and true or false
+    Interact()
 end
 
 local function ApplyHDROverrides()
@@ -143,6 +192,14 @@ options[#options + 1] = { type = "checkbox", name = "Waypoint in the world", def
     tooltip = "Retail's marker in the world for where to go, with the distance: for the focused quest "
         .. "(right-click a quest in the tracker > Focus; the nearest tracked quest takes the focus by itself) or a "
         .. "pin you put on the map. The game works the marker out but keeps it clear: this draws it." }
+if C_CVar and C_CVar.SetTempCVar and GetCVar("SoftTargetInteract") ~= nil then
+    options[#options + 1] = { type = "checkbox", name = "Interact with what's in front of you", default = true,
+        get = GetInteract, set = SetInteract,
+        tooltip = "The Interact key takes the nearest usable thing in front of you, as with a controller: an ore "
+            .. "vein, a herb, a chest, a quest object, an NPC, with the game's icon over it. Bind the key in the "
+            .. "game's Key Bindings (Targeting > Interact with Target).\n\nNot in a fight or in an instance. For "
+            .. "this session only: the game's own settings are left as they are." }
+end
 if GetCVar(SPARKLE) ~= nil then
     options[#options + 1] = { type = "checkbox", name = "Loot sparkles", default = true, get = GetSparkle,
         set = SetSparkle,
@@ -173,7 +230,7 @@ M = ns:NewModule("Graphics", {
     title = "Graphics",
     group = "General",
     alwaysOn = true,
-    desc = "Graphics settings Blizzard's menu doesn't offer: always-on sharpening, retail's waypoint in the world, its loot sparkles and HDR output with its tuning. Takes over EllesmereUI's UI scale once (into the game's UI Scale setting).",
+    desc = "Graphics settings Blizzard's menu doesn't offer: always-on sharpening, retail's waypoint in the world, the Interact key taking what is in front of you, its loot sparkles and HDR output with its tuning. Takes over EllesmereUI's UI scale once (into the game's UI Scale setting).",
     options = options,
 })
 
@@ -198,6 +255,21 @@ function M:OnEnable()
         ns:OutOfCombat(Sparkle)
         C_Timer.After(5, function() ns:OutOfCombat(Sparkle) end)
         ns:On("CVAR_UPDATE", SparkleSoon)
+    end
+    -- The Interact key's soft targeting: out of a fight and an instance (PLAYER_REGEN_DISABLED comes while the
+    -- game still takes the change: given back then, before the fight's lockdown).
+    if C_CVar and C_CVar.SetTempCVar then
+        ns:OutOfCombat(Interact)
+        ns:On("PLAYER_REGEN_DISABLED", function()
+            interactFight = true
+            Interact()
+        end)
+        ns:On("PLAYER_REGEN_ENABLED", function()
+            interactFight = false
+            Interact()
+        end)
+        ns:On("PLAYER_ENTERING_WORLD", function() ns:OutOfCombat(Interact) end)
+        ns:On("ZONE_CHANGED_NEW_AREA", function() ns:OutOfCombat(Interact) end)
     end
     -- (Blizzard's marker frame may come after us: once more a little later, and when its addon loads)
     ns:OutOfCombat(Waypoint)

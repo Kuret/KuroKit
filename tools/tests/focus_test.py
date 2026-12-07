@@ -15,11 +15,22 @@ local retail = ...
 local focus, pin, combat, queued, events, timers, writes = 0, false, false, {}, {}, {}, 0
 local log = { [11] = 1, [12] = 2, [13] = 3 }
 local watched, far = { 11, 12, 13 }, { [11] = 400, [12] = 100, [13] = 50 }
+local userPin, pinTracked, follower, target, pinOpts = nil, false, nil, nil, nil
 C_SuperTrack = {
-    SetSuperTrackedQuestID = function(id) focus = id writes = writes + 1 end,
+    SetSuperTrackedQuestID = function(id) focus = id writes = writes + 1 if id ~= 0 then pinTracked = false end end,
     GetSuperTrackedQuestID = function() return focus end,
-    IsSuperTrackingAnything = function() return focus ~= 0 or pin end,
+    IsSuperTrackingAnything = function() return focus ~= 0 or pin or pinTracked end,
+    IsSuperTrackingUserWaypoint = function() return pinTracked end,
+    SetSuperTrackedUserWaypoint = function(on) pinTracked = on and userPin ~= nil if on then focus = 0 end end,
 }
+C_Map = {
+    SetUserWaypoint = function(p) userPin = p end,
+    GetUserWaypoint = function() return userPin end,
+    ClearUserWaypoint = function() userPin = nil pinTracked = false end,
+    CanSetUserWaypointOnMap = function(map) return map ~= 947 end,
+}
+UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { uiMapID = map, position = { x = x, y = y } } end }
+function InCombatLockdown() return combat end
 C_QuestLog = {
     GetLogIndexForQuestID = function(id) return log[id] end,
     IsQuestTask = function(id) return id == 13 end,
@@ -51,6 +62,23 @@ return {
     combat = function(on) combat = on if not on then local q = queued queued = {} for _, fn in ipairs(q) do fn() end end end,
     watched = function() local n = 0 for _ in pairs(events) do n = n + 1 end return n end,
     guide = function(id) ns.GuideQuest(id) end,
+    -- Polestar's navigation API: its target, and telling its follower that it changed
+    nav = function()
+        local settings = { ["nav.arrowToFollower"] = false }
+        Polestar = { Nav = { API = { minor = 1,
+            Target = function() return target end,
+            Follow = function(owner, fn, opts) follower, pinOpts = fn, opts return true end,
+            Unfollow = function() follower = nil pinOpts = nil return true end } },
+            Get = function(path) return settings[path] end, Set = function(path, v) settings[path] = v end }
+    end,
+    target = function(t) target = t if follower then follower() end end,
+    following = function() return follower ~= nil, pinOpts and pinOpts.pin end,
+    shows = function() return pinOpts and pinOpts.shows or false end,
+    arrowSetting = function() return Polestar.Get("nav.arrowToFollower") end,
+    userPin = function() return userPin end,
+    pinTracked = function() return pinTracked end,
+    clearPin = function() userPin = nil pinTracked = false end,
+    placePin = function(map, x, y) userPin = { uiMapID = map, position = { x = x, y = y } } pinTracked = true focus = 0 end,
     standIn = function(on) M.db.collapsed = on end,
 }
 """.replace("BLOCK", block).replace("GUIDE", guide)
@@ -145,3 +173,85 @@ env.guide(11)                   # (the guide moved on while the hand-in is settl
 env.later()
 assert env.focus() == 11
 print("7 ok: while the guide stands in, its quest has the focus: once for each quest it comes to, not over a pin")
+
+# With Polestar's navigation: the target's quest where it is in the log, else a pin where the arrow leads (the
+# leg's end while a route is followed); a pin taken away stays away until the target moves on; a quest or a pin
+# of your own is left alone; out of the guide, our pin goes and the following ends.
+lua = lupa.LuaRuntime(unpack_returned_tuples=True)
+env = lua.execute(HARNESS, False)
+env.nav()
+env.later()
+env.standIn(True)
+env.target(lua.table(map=1429, x=0.4, y=0.6, quest=11))
+env.guide(11)
+assert env.focus() == 11 and env.following() == (True, True), (env.focus(), env.following())
+# (a quest to take, not in the log yet: a pin at the giver, followed)
+env.target(lua.table(map=1429, x=0.42, y=0.65, quest=99))
+pin = env.userPin()
+assert pin is not None and pin.uiMapID == 1429 and abs(pin.position.x - 0.42) < 1e-9 and env.pinTracked()
+assert env.focus() == 0
+# (things to buy: no quest at all; on a route, the pin at the flight master, the leg's end)
+env.target(lua.table(map=1429, x=0.7, y=0.2, next=lua.table(map=1429, x=0.31, y=0.5)))
+assert abs(env.userPin().position.x - 0.31) < 1e-9 and env.pinTracked()
+env.target(lua.table(map=1429, x=0.7, y=0.2))
+assert abs(env.userPin().position.x - 0.7) < 1e-9
+# (the pin taken away by hand: it stays away while the target is the same, and comes back for the next)
+env.clearPin()
+env.target(lua.table(map=1429, x=0.7, y=0.2))
+assert env.userPin() is None
+env.target(lua.table(map=1429, x=0.1, y=0.1))
+assert env.userPin() is not None and abs(env.userPin().position.x - 0.1) < 1e-9
+# (the quest step again: its quest focused, our pin gone)
+env.target(lua.table(map=1429, x=0.5, y=0.5, quest=12))
+assert env.focus() == 12 and env.userPin() is None
+# (a quest you focused yourself: left while the guide's step is the same, the route planned again)
+env.set(11)
+env.target(lua.table(map=1429, x=0.5, y=0.5, quest=12))
+assert env.focus() == 11 and env.userPin() is None
+# (the guide moves on: the next step's pin; out of the guide: our pin goes, the following ends)
+env.target(lua.table(map=1429, x=0.25, y=0.35))
+assert env.userPin() is not None
+env.standIn(False)
+env.guide(12)
+assert env.userPin() is None and env.following()[0] is False
+print("8 ok: with Polestar's navigation, every step has the waypoint: the quest in the log, else a pin where the "
+      "arrow leads; a pin taken away, or a quest focused by hand, stays so for that step")
+
+# Polestar's arrow steps aside while the waypoint shows the way: Polestar's own setting for it on while the guide
+# stands in (and put back after), and `shows` while the guide's quest is focused or our pin is followed.
+env = lua.execute(HARNESS, False)
+env.nav()
+env.later()
+env.standIn(True)
+env.target(lua.table(map=1429, x=0.4, y=0.6, quest=11))
+env.guide(11)
+assert env.arrowSetting() is True and env.shows() is True, (env.arrowSetting(), env.shows())
+env.target(lua.table(map=1429, x=0.42, y=0.65))
+assert env.userPin() is not None and env.shows() is True
+env.clearPin()                  # (the pin taken away: no waypoint for this step, the arrow back)
+env.target(lua.table(map=1429, x=0.42, y=0.65))
+assert env.shows() is False
+env.target(lua.table(map=947, x=0.5, y=0.5))      # (a map the game puts no pin on: the arrow)
+assert env.userPin() is None and env.shows() is False
+env.target(lua.table(map=1429, x=0.3, y=0.3))
+assert env.shows() is True
+env.standIn(False)
+env.guide(12)
+assert env.arrowSetting() is False and env.following()[0] is False
+print("9 ok: Polestar's arrow steps aside while the waypoint shows the way, and is back where it can't")
+
+# A pin is the player's only where it was seen being set (the game's pin event for a pin that isn't ours); one of
+# unknown origin, left from before (ours from before a /reload, the game keeping it), is the guide's to move.
+env = lua.execute(HARNESS, False)
+env.nav()
+env.later()
+env.standIn(True)
+env.placePin(1432, 0.47, 0.81)                    # (left from before: no event seen for it)
+env.guide(11)
+env.target(lua.table(map=1418, x=0.62, y=0.54))
+assert env.userPin().uiMapID == 1418 and abs(env.userPin().position.x - 0.62) < 1e-9, "a stale pin kept the guide off"
+env.placePin(1418, 0.2, 0.2)                      # (the player sets one: the game tells)
+env.fire("USER_WAYPOINT_UPDATED")
+env.target(lua.table(map=1418, x=0.8, y=0.8))
+assert abs(env.userPin().position.x - 0.2) < 1e-9, "the player's pin was moved"
+print("10 ok: a pin left from before is the guide's to move; one the player is seen setting stays")

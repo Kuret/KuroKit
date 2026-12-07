@@ -8,12 +8,19 @@ src = open(sys.argv[1], encoding="utf-8").read()
 lua = lupa.LuaRuntime(unpack_returned_tuples=True)
 env = lua.execute("""
 local src = ...
-local cvars = { outlineModeShowLootEffectWhenDisabled = "0", ResampleAlwaysSharpen = "0" }
+local cvars = { outlineModeShowLootEffectWhenDisabled = "0", ResampleAlwaysSharpen = "0", SoftTargetInteract = "0",
+    SoftTargetInteractArc = "0", SoftTargetInteractRange = "5", SoftTargetIconGameObject = "0",
+    SoftTargetIconInteract = "1" }
+local temp = {}
+C_CVar = { SetTempCVar = function(name, value) temp[name] = value end, RemoveTempCVar = function(name) temp[name] = nil end }
+local inside = false
+function IsInInstance() return inside, inside and "party" or "none" end
+function InCombatLockdown() return false end
 Enum = { NavigationState = { Invalid = 0, Occluded = 1, InRange = 2, Disabled = 3 } }
 local alphas = { [0] = 0, [1] = 0.6, [2] = 1, [3] = 0 }
 SuperTrackedFrame = { SetTargetAlphaForState = function(_, state, alpha) alphas[state] = alpha end }
 local sets, timers, events, queued, combat = 0, {}, {}, {}, false
-function GetCVar(name) return cvars[name] end
+function GetCVar(name) if temp[name] ~= nil then return temp[name] end return cvars[name] end
 function GetCVarBool(name) return cvars[name] == "1" end
 function SetCVar(name, value) cvars[name] = tostring(value) sets = sets + 1 end
 C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
@@ -29,6 +36,9 @@ return {
     fire = function(event) events[event](event, "someSetting", "1") end,
     combat = function(on) combat = on if not on then local q = queued queued = {} for _, fn in ipairs(q) do fn() end end end,
     option = function(name) for _, o in ipairs(module.options) do if o.name == name then return o end end end,
+    temp = temp, ns = ns,
+    instance = function(on) inside = on end,
+    fireEvent = function(event) events[event](event) end,
 }
 """, src)
 NAME = "outlineModeShowLootEffectWhenDisabled"
@@ -88,3 +98,32 @@ assert env.alphas[0] == 1
 names = [o.name for o in module.options.values()]
 assert names.index("World") < names.index("Waypoint in the world") < names.index("Loot sparkles"), names
 print("5 ok: the waypoint in the world: the marker's \"none\" state drawn in full while the option is on")
+
+# Interact with what's in front of you: the game's soft targeting lent for the session (temporary settings, never
+# the saved ones), given back in a fight and in an instance and while the fishing mode holds it, and when off.
+interact = env.option("Interact with what's in front of you")
+assert interact is not None and interact.get() is True
+assert env.temp["SoftTargetInteract"] == "3" and env.temp["SoftTargetIconGameObject"] == "1"
+assert env.cvars["SoftTargetInteract"] == "0", "the saved setting was written"
+env.fireEvent("PLAYER_REGEN_DISABLED")
+assert env.temp["SoftTargetInteract"] is None
+env.fireEvent("PLAYER_REGEN_ENABLED")
+assert env.temp["SoftTargetInteract"] == "3"
+env.instance(True)
+env.fireEvent("ZONE_CHANGED_NEW_AREA")
+assert env.temp["SoftTargetInteract"] is None
+env.instance(False)
+env.fireEvent("PLAYER_ENTERING_WORLD")
+assert env.temp["SoftTargetInteract"] == "3"
+env.ns.InteractHold(True)
+assert env.temp["SoftTargetInteract"] is None
+env.ns.InteractHold(False)
+assert env.temp["SoftTargetInteract"] == "3"
+interact.set(False)
+assert env.temp["SoftTargetInteract"] is None and module.db.interact is False
+env.fireEvent("PLAYER_REGEN_ENABLED")
+assert env.temp["SoftTargetInteract"] is None
+interact.set(True)
+assert env.temp["SoftTargetInteractRange"] == "10"
+print("6 ok: the Interact key's soft targeting: lent for the session, given back in a fight, an instance, while "
+      "fishing and when off")

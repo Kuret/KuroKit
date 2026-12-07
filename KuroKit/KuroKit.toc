@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: KuroKit
 ## Notes: Personal all-in-one addon: only the features actually used, nothing else.
-## Version: 0.12.0
+## Version: 0.13.0
 ## X-License: MIT
 ## SavedVariables: KuroKitDB
 ## X-Polestar-Skin: kurokit
@@ -22,6 +22,8 @@ Data\MapFog.lua
 Data\MinimapInside.lua
 Data\MapIsle.lua
 Data\MapMarks.lua
+Data\DungeonTactics.lua
+Data\DungeonMaps.lua
 
 Modules\Dev.lua
 Modules\Vendor.lua
@@ -32,6 +34,10 @@ Modules\Chat.lua
 Modules\Minimap.lua
 Modules\TerrainMap.lua
 Modules\MapMarks.lua
+Modules\MapCard.lua
+Modules\DungeonMap.lua
+Modules\DungeonCard.lua
+Modules\ZoneProgress.lua
 Modules\Fishing.lua
 Modules\AudioDevice.lua
 Modules\Graphics.lua
@@ -40,6 +46,7 @@ Modules\TooltipExtras.lua
 Modules\TargetTooltip.lua
 Modules\Nameplates.lua
 Modules\Uprank.lua
+Modules\Trainer.lua
 Modules\BuffHelper.lua
 Modules\HealHints.lua
 Modules\Talents.lua

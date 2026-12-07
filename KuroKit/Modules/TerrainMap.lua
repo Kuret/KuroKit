@@ -146,6 +146,8 @@ local namesUp = {}      -- the names written now
 local spareNames = {}   -- texts not in use
 local boxes = {}        -- where names are written this pass: { x, y, half its width, half its height }
 local named = { pass = 0 } -- the view the names were last written for
+local notesStamp = 0    -- counts up when a zone's note (ns.TerrainZoneExtra) may have changed
+local spareHits = {}    -- buttons over a zone's line, not in use
 local highlight         -- Blizzard's texture that lights the map under the cursor, false: none
 local rects = {}        -- map -> its place in the world (below), false: none
 local world             -- the world's map and its continents (below), false: none
@@ -890,7 +892,7 @@ local function Names(top)
         if info and info.name and info.name ~= "" then
             maps[info.name] = true
             local name = { kind = info.mapType == Enum.UIMapType.Continent and "land" or "zone",
-                text = info.name, north = north, west = west, wide = zone.wide }
+                text = info.name, north = north, west = west, wide = zone.wide, map = zone.id }
             -- (its levels: the game's, or where it gives none, those of the zone's areas)
             local low, high
             if C_Map.GetMapLevels then low, high = C_Map.GetMapLevels(zone.id) end
@@ -948,6 +950,46 @@ local function Width(kind, text)
     return ruler:GetStringWidth()
 end
 
+-- What another module adds to a zone's line (Modules/ZoneProgress.lua): ns.TerrainZoneExtra = { Note(map) ->
+-- text or nil, Click(map), Tip(map, owner) }; ns.TerrainNotesStale() when the notes may have changed.
+local function Note(name)
+    local extra = name.kind == "zone" and name.map and ns.TerrainZoneExtra
+    local ok, note = false, nil
+    if extra and extra.Note then ok, note = pcall(extra.Note, name.map) end
+    return ok and type(note) == "string" and note ~= "" and note or nil
+end
+
+-- A zone's line: its levels and the note, either, or nil.
+local function SubText(name)
+    local note = Note(name)
+    if name.levels and note then return name.levels .. "  " .. note end
+    return name.levels or note
+end
+
+function ns.TerrainNotesStale()
+    notesStamp = notesStamp + 1
+    for _, list in pairs(nameLists) do
+        for _, name in ipairs(list) do name.half = nil end
+    end
+    named.known = nil
+end
+
+local function NewHit()
+    local hit = CreateFrame("Button", nil, names)
+    hit:SetFrameLevel(names:GetFrameLevel() + 1)
+    hit:RegisterForClicks("LeftButtonUp")
+    hit:SetScript("OnClick", function(self)
+        local extra = ns.TerrainZoneExtra
+        if extra and extra.Click and self.map then ns.safecall(extra.Click, self.map) end
+    end)
+    hit:SetScript("OnEnter", function(self)
+        local extra = ns.TerrainZoneExtra
+        if extra and extra.Tip and self.map then ns.safecall(extra.Tip, self.map, self) end
+    end)
+    hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return hit
+end
+
 -- A zone's levels in the colour Blizzard's label gives them: by how they stand to yours.
 local function LevelColor(low, high)
     local mine = UnitLevel("player") or 1
@@ -986,12 +1028,13 @@ local function UpdateNames(rect)
         if alpha > 0 and math.abs(y) < halfH and math.abs(x) < halfW then
             if not name.half then
                 name.half = Width(name.kind, name.text) / 2 + NAME_GAP
-                if name.levels then
-                    name.half = math.max(name.half, Width("levels", name.levels) / 2 + NAME_GAP)
+                name.subText = SubText(name)
+                if name.subText then
+                    name.half = math.max(name.half, Width("levels", name.subText) / 2 + NAME_GAP)
                 end
             end
             -- (with its levels under it a name is that much taller, and its middle half of that lower)
-            local below = name.levels and NAMES.levels.size + 1 or 0
+            local below = name.subText and NAMES.levels.size + 1 or 0
             local half, tall, middle = name.half, (style.size + below) / 2 + NAME_GAP, y + below / 2
             local free = true
             for i = 1, count do
@@ -1016,12 +1059,28 @@ local function UpdateNames(rect)
                     fs:Show()
                     name.fs = fs
                     namesUp[#namesUp + 1] = name
-                    if name.levels then
-                        local sub = Styled(table.remove(spareNames) or NewName(), "levels")
-                        sub:SetText(name.levels)
+                end
+                -- (its line: written again when a note may have changed; a note takes clicks)
+                if name.subText and (not name.sub or name.noted ~= notesStamp) then
+                    local sub = name.sub or Styled(table.remove(spareNames) or NewName(), "levels")
+                    sub:SetText(name.subText)
+                    if name.low then
                         sub:SetTextColor(LevelColor(name.low, name.high))
-                        sub:Show()
-                        name.sub = sub
+                    else
+                        sub:SetTextColor(0.85, 0.85, 0.85)
+                    end
+                    sub:Show()
+                    name.sub, name.noted = sub, notesStamp
+                    local noted = name.subText ~= name.levels
+                    if noted and not name.hit then
+                        name.hit = table.remove(spareHits) or NewHit()
+                        name.hit.map = name.map
+                        name.hit:SetAllPoints(sub)
+                        name.hit:Show()
+                    elseif not noted and name.hit then
+                        name.hit:Hide()
+                        spareHits[#spareHits + 1] = name.hit
+                        name.hit = nil
                     end
                 end
                 local clear = name.key and known[name.zone]
@@ -1047,6 +1106,11 @@ local function UpdateNames(rect)
                 spareNames[#spareNames + 1] = name.sub
                 name.sub = nil
             end
+            if name.hit then
+                name.hit:Hide()
+                spareHits[#spareHits + 1] = name.hit
+                name.hit = nil
+            end
             namesUp[i] = namesUp[#namesUp]
             namesUp[#namesUp] = nil
         end
@@ -1061,8 +1125,16 @@ local PAD_ZOOM = 2.5    -- times closer (or further) a second, a trigger held
 local PAD_DEAD = 0.25   -- a stick this little off its middle is at rest
 local PAD_HOME = 0.12   -- the zoom "to you" closes in to at least (about a zone's)
 local PAD_STICKS = { Right = true, Camera = true, Look = true }
-local PAD_HINT = "Right stick: move    Triggers: zoom    A: pin    Y: you    B: close"
+local PAD_SCROLL = 500  -- px a second the quest log's list scrolls, the stick all the way over
+local PAD_HINTS = {
+    map = "Right stick: move    Triggers: zoom    A: pin    Y: you    B: close",
+    both = "Right stick: move    Triggers: zoom    A: pin    Y: you    D-pad right: quest log    B: close",
+    quests = "D-pad: pick    A: open    Y: focus    Right stick: scroll    D-pad left: map    B: close",
+    details = "Right stick: scroll    Y: focus    B: back    D-pad left: map",
+}
+local PAD_TRIGGERS = { closer = "PADRTRIGGER", further = "PADLTRIGGER" }
 local pad               -- the frame that takes the controller, and what is held: x, y, closer, further
+local padLast           -- the gamepad interface: the view as the last frame left it { host, north, west, zoom }
 
 -- A pin at the view's middle, on the map shown or the first map under that point that takes one; yours
 -- away, when you have one.
@@ -1093,7 +1165,8 @@ local function PadPin()
 end
 
 -- The view to where you are, no further out than a zone shows.
-local function PadHome()
+-- The view on you (where you are is on the map shown), at `zoom` (nil: the view's own, at least PAD_HOME's).
+local function OnYou(zoom)
     local rect = Rect(map:GetMapID())
     local mine = rect and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
     local at = mine and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(mine, "player")
@@ -1105,22 +1178,295 @@ local function PadHome()
     for _, drawn in ipairs(rect.conts) do okay = okay or drawn == cont end
     if not okay then return end
     local x, y = spot:GetXY()
-    local _, _, zoom = View(rect)
+    if not zoom then
+        local _, _, now = View(rect)
+        zoom = math.max(now, PAD_HOME)
+    end
     anim = nil
-    Show(frame.n0 + frame.nk * x, frame.w0 + frame.wk * y, math.max(zoom, PAD_HOME))
+    Show(frame.n0 + frame.nk * x, frame.w0 + frame.wk * y, zoom)
+    return true
+end
+
+local function PadHome() return OnYou(nil) end
+
+-- The map closed: its zoom kept; opened again on your own zone (not on a quest's or a place you picked): that zoom,
+-- on you, where it was closer than the whole zone (further out: the zone as Blizzard fits it). The quest log's
+-- details back to its list.
+local function KeepZoom()
+    local rect = map and Rect(map:GetMapID())
+    if rect then
+        local _, _, zoom = View(rect)
+        M.db.zoom = zoom
+    end
+    local details = QuestMapFrame and QuestMapFrame.DetailsFrame
+    if details and details:IsShown() and QuestMapFrame_ReturnFromQuestDetails and not InCombatLockdown() then
+        QuestMapFrame_ReturnFromQuestDetails()
+    end
+end
+
+local function ZoomAgain()
+    local zoom = M.db.zoom
+    if not zoom or InCombatLockdown() or not map:IsShown() then return end
+    local mine = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local shown = map:GetMapID()
+    -- (your zone, or the map over it Blizzard opened on: yours)
+    local info = mine and C_Map.GetMapInfo(mine)
+    if not (shown == mine or (info and info.parentMapID == shown)) then return end
+    local zone = Rect(mine)
+    if not zone or zoom <= Fit(zone) * 1.01 then return end
+    OnYou(zoom)
+end
+
+-- Whether a controller is there at all (the game's answer, looked at twice a second).
+local connected, connectedAt = false, -10
+local function PadConnected()
+    local now = GetTime()
+    if now - connectedAt < 0.5 then return connected end
+    connectedAt = now
+    local C = C_GamePad
+    if not (C and C.GetAllDeviceIDs) then
+        connected = true
+        return connected
+    end
+    local ok, ids = pcall(C.GetAllDeviceIDs)
+    connected = ok and type(ids) == "table" and #ids > 0 or false
+    return connected
+end
+
+-- Whether a controller button is held, by the controller's own state; nil where the game doesn't say.
+local padIndex
+local function PadHeld(button)
+    local C = C_GamePad
+    if not (C and C.GetDeviceMappedState and C.ButtonIndexToBinding) then return nil end
+    local ok, state = pcall(C.GetDeviceMappedState)
+    if not ok or type(state) ~= "table" or type(state.buttons) ~= "table" then return nil end
+    if not padIndex then
+        -- (the game counts its buttons from 0, the list of them here from 1)
+        padIndex = {}
+        local base = C.ButtonIndexToBinding(0) and 1 or 0
+        for i = 0, #state.buttons do
+            local name = C.ButtonIndexToBinding(i)
+            if name then padIndex[name] = i + base end
+        end
+    end
+    local at = padIndex[button]
+    if not at then return nil end
+    return state.buttons[at] == true
+end
+
+-- A trigger goes down: zooming, until it is let go. That is read from the controller's state where that says
+-- "held" right now (so it can be trusted for this button): its button's "up" can come while it is still held,
+-- as where the trigger also stands in for a modifier key.
+local function PadTrigger(way)
+    return function()
+        pad[way] = true
+        pad.polled = pad.polled or {}
+        pad.polled[way] = PadHeld(PAD_TRIGGERS[way]) == true
+    end
+end
+local function PadTriggerUp(way)
+    return function()
+        if not (pad.polled and pad.polled[way]) then pad[way] = false end
+    end
+end
+
+-- The quest log's list beside the map, while it is there to scroll (an open quest's text, else the list).
+local function PadQuests()
+    for _, name in ipairs({ "QuestMapDetailsScrollFrame", "QuestScrollFrame" }) do
+        local list = _G[name]
+        if type(list) == "table" and list.IsVisible and list:IsVisible() and list.SetVerticalScroll
+            and list.GetVerticalScrollRange then
+            return list
+        end
+    end
+end
+
+-- The quest log's rows as they stand, top to bottom: the quests and the headings over them.
+local function PadRows()
+    local rows, list = {}, _G.QuestScrollFrame
+    for _, key in ipairs({ "titleFramePool", "headerFramePool" }) do
+        local pool = type(list) == "table" and list[key]
+        if type(pool) == "table" and pool.EnumerateActive then
+            for row in pool:EnumerateActive() do
+                if row:IsShown() and row:GetTop() then rows[#rows + 1] = row end
+            end
+        end
+    end
+    table.sort(rows, function(a, b) return a:GetTop() > b:GetTop() end)
+    return rows
+end
+
+-- A quest's text is open in the quest log.
+local function PadDetails()
+    local details = _G.QuestMapFrame and _G.QuestMapFrame.DetailsFrame
+    return type(details) == "table" and details.IsShown and details:IsShown() and details or nil
+end
+
+-- The row picked, kept by its place in the list (rows are pooled: a refresh hands them to other quests).
+local function PadRow()
+    local rows = PadRows()
+    if #rows == 0 then return nil, rows end
+    pad.pick = math.max(1, math.min(pad.pick or 1, #rows))
+    return rows[pad.pick], rows
+end
+
+-- The picked row scrolled into the list's view.
+local function PadShowRow(row)
+    local list = _G.QuestScrollFrame
+    local top, bottom = list:GetTop(), list:GetBottom()
+    local rowTop, rowBottom = row:GetTop(), row:GetBottom()
+    if not (top and bottom and rowTop and rowBottom) then return end
+    local at, most = list:GetVerticalScroll() or 0, list:GetVerticalScrollRange() or 0
+    if rowTop > top then
+        at = at - (rowTop - top) - 4
+    elseif rowBottom < bottom then
+        at = at + (bottom - rowBottom) + 4
+    end
+    list:SetVerticalScroll(math.max(0, math.min(most, at)))
+end
+
+local function PadPick(by)
+    local row, rows = PadRow()
+    if not row then return end
+    pad.pick = math.max(1, math.min(#rows, pad.pick + by))
+    PadShowRow(rows[pad.pick])
+end
+
+-- A: a quest's text opens, a heading folds or unfolds (as a click on it does).
+local function PadOpen()
+    if PadDetails() then return end
+    local row = PadRow()
+    if row and row.Click then row:Click("LeftButton") end
+end
+
+-- Y: the quest (the picked one, or the one whose text is open) gets the focus; on the focused one, off.
+local function PadFocusQuest()
+    local details = PadDetails()
+    local id = details and details.questID
+    if not id then
+        local row = PadRow()
+        id = row and row.questID
+    end
+    if not (id and C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID) then return end
+    if C_SuperTrack.GetSuperTrackedQuestID and C_SuperTrack.GetSuperTrackedQuestID() == id
+        and C_SuperTrack.ClearAllSuperTracked then
+        C_SuperTrack.ClearAllSuperTracked()
+    else
+        C_SuperTrack.SetSuperTrackedQuestID(id)
+    end
+end
+
+-- B: back from a quest's text to the list; on the list, the map closes.
+local function PadBack()
+    local details = PadDetails()
+    local back = details and details.BackFrame and details.BackFrame.BackButton
+    if back and back.Click then
+        back:Click()
+    elseif details and QuestMapFrame_ReturnFromQuestDetails then
+        QuestMapFrame_ReturnFromQuestDetails()
+    elseif HideUIPanel then
+        HideUIPanel(map)
+    end
+end
+
+-- The mark on the picked row (over it, in the list, so it scrolls with it); none while a quest's text is open.
+local function PadMark()
+    local mark = pad.mark
+    local row = pad.focus == "quests" and not PadDetails() and PadRow()
+    if not row then
+        if mark then mark:Hide() end
+        return
+    end
+    if not mark then
+        local list = _G.QuestScrollFrame
+        mark = CreateFrame("Frame", nil, list.Contents or (list.GetScrollChild and list:GetScrollChild()) or list)
+        mark:EnableMouse(false)
+        local wash = mark:CreateTexture(nil, "OVERLAY")
+        wash:SetAllPoints(mark)
+        wash:SetColorTexture(1, 0.82, 0, 0.16)
+        local bar = mark:CreateTexture(nil, "OVERLAY", nil, 1)
+        bar:SetPoint("TOPLEFT")
+        bar:SetPoint("BOTTOMLEFT")
+        bar:SetWidth(2)
+        bar:SetColorTexture(1, 0.82, 0, 0.9)
+        pad.mark = mark
+    end
+    mark:ClearAllPoints()
+    mark:SetAllPoints(row)
+    mark:SetFrameLevel(row:GetFrameLevel() + 5)
+    mark:Show()
+end
+
+-- The line of what the buttons do, for who has the controller.
+local function PadHint()
+    if not pad.hint then return end
+    local say = PAD_HINTS.map
+    if pad.focus == "quests" then
+        say = PadDetails() and PAD_HINTS.details or PAD_HINTS.quests
+    elseif PadQuests() then
+        say = PAD_HINTS.both
+    end
+    if pad.hint.said ~= say then
+        pad.hint.said = say
+        pad.hint:SetText(say)
+    end
+end
+
+-- Which of the two has the controller: "map" or "quests".
+local function PadFocus(which)
+    pad.focus = which
+    pad.closer, pad.further = false, false
+    for _, dot in ipairs(pad.dots or {}) do dot:SetShown(which ~= "quests") end
+    if which == "quests" then
+        local row = PadRow()
+        if row then PadShowRow(row) end
+    end
+    PadHint()
+    PadMark()
 end
 
 local PAD_DOWN = {
-    PADRTRIGGER = function() pad.closer = true end,
-    PADLTRIGGER = function() pad.further = true end,
+    PADRTRIGGER = PadTrigger("closer"),
+    PADLTRIGGER = PadTrigger("further"),
     PAD1 = PadPin,
     PAD4 = PadHome,
     PAD2 = function() if HideUIPanel then HideUIPanel(map) end end,
+    PADDRIGHT = function() PadFocus("quests") end,
+    PADDLEFT = function() PadFocus("map") end,
 }
 local PAD_UP = {
-    PADRTRIGGER = function() pad.closer = false end,
-    PADLTRIGGER = function() pad.further = false end,
+    PADRTRIGGER = PadTriggerUp("closer"),
+    PADLTRIGGER = PadTriggerUp("further"),
 }
+-- What is ours while the quest log has the controller (the rest goes on to the game).
+local PAD_QUESTS = {
+    PADDUP = function() PadPick(-1) end,
+    PADDDOWN = function() PadPick(1) end,
+    PAD1 = PadOpen,
+    PAD4 = PadFocusQuest,
+    PAD2 = PadBack,
+    PADDLEFT = PAD_DOWN.PADDLEFT,
+}
+for _, button in ipairs({ "PADRSTICKLEFT", "PADRSTICKRIGHT", "PADRSTICKUP", "PADRSTICKDOWN" }) do
+    PAD_QUESTS[button] = PAD_DOWN[button]
+end
+
+-- What a button does now, or nil where it is the game's: by who has the controller, and the D-pad only where
+-- there is a quest log to go to.
+local function PadMine(button)
+    if pad.focus == "quests" then return PAD_QUESTS[button] end
+    local mine = PAD_DOWN[button]
+    if not mine then return nil end
+    if button == "PADDLEFT" or (button == "PADDRIGHT" and not PadQuests()) then return nil end
+    return mine
+end
+-- The camera's stick as the game also sends it: a button down for each way it is pushed, up when it lets go
+-- (what the game turns the camera by, without the gamepad interface).
+for button, way in pairs({ PADRSTICKLEFT = "left", PADRSTICKRIGHT = "right", PADRSTICKUP = "up",
+    PADRSTICKDOWN = "down" }) do
+    PAD_DOWN[button] = function() pad[way] = true end
+    PAD_UP[button] = function() pad[way] = false end
+end
 
 local function PadBuild()
     local frame = CreateFrame("Frame", nil, names)
@@ -1135,37 +1481,64 @@ local function PadBuild()
     end
     frame:EnableGamePadStick(true)
     frame:EnableGamePadButton(true)
+    -- (the answer true hands a stick on to whatever else takes it: only the camera's stick is ours, which
+    -- then doesn't turn the camera behind the map)
     frame:SetScript("OnGamePadStick", function(_, stick, x, y)
-        if PAD_STICKS[stick] then pad.x, pad.y = x or 0, y or 0 end
+        pad.stick = stick
+        if not PAD_STICKS[stick] then return true end
+        pad.x, pad.y = x or 0, y or 0
+        if (pad.x ~= 0 or pad.y ~= 0) and ns.PadSeen then ns.PadSeen("controller stick") end
+        return false
     end)
+    -- A button's press is ours or goes on to the game; its letting go goes the same way (pad.took), whatever
+    -- was pressed between: a press the game had whose letting go was kept here left the game thinking the
+    -- button still held (the camera held, the pointer kept in the middle), until it was pressed again.
+    pad.took = {}
     frame:SetScript("OnGamePadButtonDown", function(self, button)
-        local mine = PAD_DOWN[button]
+        local mine = PadMine(button)
+        pad.button = button
         if InCombatLockdown() then return end
         self:SetPropagateKeyboardInput(not mine)
-        if mine then ns.safecall(mine) end
+        pad.took[button] = mine and true or nil
+        if mine then
+            if ns.PadSeen then ns.PadSeen("controller button") end
+            ns.safecall(mine)
+        end
     end)
-    frame:SetScript("OnGamePadButtonUp", function(_, button)
+    frame:SetScript("OnGamePadButtonUp", function(self, button)
+        if not InCombatLockdown() then self:SetPropagateKeyboardInput(not pad.took[button]) end
+        pad.took[button] = nil
         if PAD_UP[button] then PAD_UP[button]() end
     end)
-    -- The view's middle, which the buttons act on: a dot with a dark rim.
+    -- The view's middle, which the buttons act on: a dot with a dark rim. It and the line of what the buttons
+    -- do show while the controller is what you play with; the frame takes the controller whenever one is on.
+    local marks = CreateFrame("Frame", nil, frame)
+    marks:SetAllPoints(frame)
+    marks:Hide()
+    pad.marks, frame.marks = marks, marks
+    pad.dots = {}
     for _, look in ipairs({ { 9, 0, 0, 0, 0.9 }, { 5, 1, 0.82, 0, 1 } }) do
-        local dot = frame:CreateTexture(nil, "OVERLAY", nil, look[1] == 5 and 2 or 1)
+        local dot = marks:CreateTexture(nil, "OVERLAY", nil, look[1] == 5 and 2 or 1)
         dot:SetSize(look[1], look[1])
         dot:SetPoint("CENTER")
         dot:SetColorTexture(look[2], look[3], look[4], look[5])
-        if frame.CreateMaskTexture then
-            local mask = frame:CreateMaskTexture()
+        pad.dots[#pad.dots + 1] = dot
+        if marks.CreateMaskTexture then
+            local mask = marks:CreateMaskTexture()
             mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIONAL",
                 "CLAMPTOBLACKADDITIONAL")
             mask:SetAllPoints(dot)
             dot:AddMaskTexture(mask)
         end
     end
-    local hint = frame:CreateFontString(nil, "OVERLAY")
+    local hint = marks:CreateFontString(nil, "OVERLAY")
     hint:SetFont(nameFont, 11, "OUTLINE")
     hint:SetTextColor(0.9, 0.9, 0.9)
-    hint:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 6)
-    hint:SetText(PAD_HINT)
+    -- (at the bottom right: the game's own coordinates stand at the bottom left)
+    hint:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -8, 6)
+    hint:SetJustifyH("RIGHT")
+    pad.hint = hint
+    PadFocus("map")
     frame:Hide()
 end
 
@@ -1173,24 +1546,121 @@ local function PadOff()
     if pad and pad.on then
         pad.on = false
         pad.x, pad.y, pad.closer, pad.further = 0, 0, false, false
+        pad.left, pad.right, pad.up, pad.down = false, false, false, false
+        pad.took = {}
+        if not InCombatLockdown() then pad.frame:SetPropagateKeyboardInput(true) end
+        PadFocus("map")
         pad.frame:Hide()
     end
 end
 
--- Each frame the map is up out of combat: the frame that takes the controller up or down with the
--- controller being what you play with, and the view moved by what is held. True while it moves.
+-- The game's gamepad interface, with the map (not the quest log beside it) having the controller: Blizzard's
+-- own controls steer its map, the left stick's cursor panning at the edges and the right stick zooming. They
+-- stop where the map shown ends and at its closest zoom; from there the view is carried on here, by what
+-- Blizzard's map says it is asked for: a pan the map shown can't follow goes a map out, a zoom further out than
+-- it fits too, and a zoom closer than Blizzard's closest is ours (kept from frame to frame: Blizzard's own zoom
+-- puts its closest back each frame the stick is held, before this runs). True while the view was moved here.
+local function PadNative(rect, elapsed)
+    local speed, turn, full = sc.gamepadScrollSpeed, sc.gamepadZoom, sc.gamepadZoomSpeed
+    if type(speed) ~= "table" or type(turn) ~= "number" then
+        padLast = nil
+        return false
+    end
+    local moved = false
+    local north, west, zoom = View(rect)
+    local sx, sy = speed.X or 0, speed.Y or 0
+    if (sx ~= 0 or sy ~= 0) and rect.over then
+        -- (as Blizzard's own panning counts it: right is east, up is north)
+        local scale = sc:GetCanvasScale()
+        local wantWest = west - sx * elapsed / (sc:GetWidth() * scale) * rect.wide
+        local wantNorth = north + sy * elapsed / (sc:GetHeight() * scale) * rect.high
+        if not CanShow(rect, wantNorth, wantWest, zoom) then
+            anim = nil
+            Show(wantNorth, wantWest, zoom)
+            moved = true
+        end
+    end
+    if turn ~= 0 and type(full) == "number" and full > 0 then
+        rect = Rect(map:GetMapID())
+        if not rect then
+            padLast = nil
+            return moved
+        end
+        north, west, zoom = View(rect)
+        local dz = math.max(-1, math.min(1, turn / full))
+        local most = sc.GetScaleForMaxZoom and sc:GetScaleForMaxZoom()
+        most = type(most) == "number" and most * rect.artW / rect.wide or nil
+        local held = padLast and padLast.host == rect.id and padLast or nil
+        local base = held and held.zoom or zoom
+        local want = base * PAD_ZOOM ^ (dz * elapsed)
+        if most and base >= most * 0.999 and (dz > 0 or base > most * 1.001) then
+            anim = nil
+            Show(held and held.north or north, held and held.west or west, math.min(want, math.max(ZOOM_MAX, base)))
+            moved = true
+        elseif dz < 0 and rect.over and want < Fit(rect) * FIT_SLACK then
+            anim = nil
+            Show(north, west, want)
+            moved = true
+        end
+    end
+    rect = Rect(map:GetMapID())
+    if rect then
+        local n, w, z = View(rect)
+        padLast = { host = rect.id, north = n, west = w, zoom = z }
+    else
+        padLast = nil
+    end
+    return moved
+end
+
+-- Whether the gamepad interface's own map controls are what steers now.
+local function PadNativeOn()
+    return ns.PadInterface and ns.PadInterface() and not InCombatLockdown()
+        and type(map.IsCanvasGamepadFocus) == "function" and map:IsCanvasGamepadFocus() and true or false
+end
+
+-- Each frame the map is up out of combat, without the game's gamepad interface (which has controls of its own
+-- for the map): the frame that takes the controller is up while a controller is switched on, its dot and line
+-- of buttons while the controller is what you play with, and the view is moved by what is held. True while it
+-- moves.
 local function PadSteer(rect, elapsed)
     if not pad then PadBuild() end
-    if pad.none or not (ns.PadActive and ns.PadActive()) then
+    if pad.none or (ns.PadInterface and ns.PadInterface()) or not (ns.PadEnabled and ns.PadEnabled())
+        or not PadConnected() then
         PadOff()
         return false
     end
     if not pad.on then
         pad.on = true
+        PadFocus("map")
         pad.frame:Show()
     end
-    local dx = math.abs(pad.x) > PAD_DEAD and pad.x or 0
-    local dy = math.abs(pad.y) > PAD_DEAD and pad.y or 0
+    pad.marks:SetShown(ns.PadActive and ns.PadActive() or false)
+    -- (how far the stick is over, where the game says; else all the way, the way its buttons say)
+    local dx = math.abs(pad.x) > PAD_DEAD and pad.x or (pad.right and 1 or 0) - (pad.left and 1 or 0)
+    local dy = math.abs(pad.y) > PAD_DEAD and pad.y or (pad.up and 1 or 0) - (pad.down and 1 or 0)
+    -- The quest log has the controller: the stick scrolls its list, the map stays as it is.
+    if pad.focus == "quests" then
+        local list = PadQuests()
+        PadHint()
+        PadMark()
+        if not list then
+            PadFocus("map")
+        elseif dy ~= 0 then
+            local most = list:GetVerticalScrollRange() or 0
+            local at = (list:GetVerticalScroll() or 0) - dy * PAD_SCROLL * elapsed
+            list:SetVerticalScroll(math.max(0, math.min(most, at)))
+        end
+        return false
+    end
+    -- The triggers, as the controller's own state has them each frame where it says: a trigger that stands in
+    -- for a modifier key (Alt, say) sends its press only when it is let go (so that a tap is a button and a hold
+    -- the modifier), so its press and letting go come too late for a hold to zoom.
+    for way, button in pairs(PAD_TRIGGERS) do
+        local held = PadHeld(button)
+        if held ~= nil then pad[way] = held end
+    end
+    PadHint()
     local dz = (pad.closer and 1 or 0) - (pad.further and 1 or 0)
     if dx == 0 and dy == 0 and dz == 0 then return false end
     local north, west, zoom = View(rect)
@@ -1324,16 +1794,30 @@ local function Build()
     names:Hide()
     nameFont = GameFontNormal:GetFont()
     -- (after Blizzard's own panning this frame, whichever of the two runs first)
-    sc:HookScript("OnUpdate", function()
+    sc:HookScript("OnUpdate", function(_, elapsed)
         local rect = names:IsShown() and Rect(map:GetMapID())
+        -- (the gamepad interface's own steering has just run: carried on where Blizzard's map stops)
+        if rect and PadNativeOn() then
+            ns.safecall(PadNative, rect, elapsed or 0)
+            rect = Rect(map:GetMapID())
+        else
+            padLast = nil
+        end
         if rect then
             ns.safecall(UpdateNames, rect)
             ns.safecall(Tell, rect)
         end
     end)
     -- (what is explored can change while the map is closed)
-    layer:SetScript("OnShow", function() fogStale = true end)
-    layer:SetScript("OnHide", function() ns.safecall(Tell, nil) end)
+    layer:SetScript("OnShow", function()
+        fogStale = true
+        -- (after Blizzard has put its map up)
+        C_Timer.After(0, function() ns.safecall(ZoomAgain) end)
+    end)
+    layer:SetScript("OnHide", function()
+        ns.safecall(Tell, nil)
+        ns.safecall(KeepZoom)
+    end)
     ns:On("MAP_EXPLORATION_UPDATED", function() fogStale = true end)
     -- The sea: over all of the view (the painted map under it is out of sight).
     sea = layer:CreateTexture(nil, "BACKGROUND")
@@ -1358,7 +1842,33 @@ local function Build()
     end)
 end
 
-function M:OnSlash()
+-- What the controller's part sees, for when it doesn't steer.
+local function PadReport()
+    local say = function(v) return v == nil and "nil" or tostring(v) end
+    ns:Print("Terrain Map, the controller:")
+    ns:Print(("  controller switched on %s, one there %s; what you play with now %s (%s); the game's gamepad "
+        .. "interface %s"):format(say(ns.PadEnabled and ns.PadEnabled()), say(PadConnected()),
+        say(ns.PadActive and ns.PadActive()),
+            say(ns.InputModeReason and ns.InputModeReason()), say(ns.PadInterface and ns.PadInterface())))
+    ns:Print(("  our frame for it: %s; last stick it was handed %s (%s, %s); last button %s"):format(
+        not pad and "not made" or pad.none and "not on this client" or pad.on and "up" or "down",
+        say(pad and pad.stick), say(pad and pad.x), say(pad and pad.y), say(pad and pad.button)))
+    ns:Print(("  who has it: %s; the triggers by the controller's own state: right %s, left %s; zooming %s"):format(
+        say(pad and pad.focus), say(PadHeld("PADRTRIGGER")), say(PadHeld("PADLTRIGGER")),
+        pad and (pad.closer and "in" or pad.further and "out" or "no") or "nil"))
+    if map then
+        ns:Print(("  the map has the controller (gamepad interface) %s; its pan asked %s, %s; its zoom asked %s")
+            :format(say(map.IsCanvasGamepadFocus and map:IsCanvasGamepadFocus()),
+                say(sc.gamepadScrollSpeed and sc.gamepadScrollSpeed.X),
+                say(sc.gamepadScrollSpeed and sc.gamepadScrollSpeed.Y), say(sc.gamepadZoom)))
+    end
+end
+
+function M:OnSlash(args)
+    if type(args) == "string" and args:match("^%s*pad%s*$") then
+        PadReport()
+        return
+    end
     if not layer then ns:Print("Terrain Map: the world map isn't there yet") return end
     local mapID = map:GetMapID()
     local info = mapID and C_Map.GetMapInfo(mapID)

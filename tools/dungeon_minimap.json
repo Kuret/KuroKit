@@ -1,0 +1,27 @@
+{
+  "_": "The part of the instance's terrain each dungeon without a map of its own takes, for tools/make_dungeon_maps.py: region = [x0, y0, x1, y1] in terrain tiles (533 1/3 yards; x east, y south, from the world's corner). Picked by eye from the game's minimap pictures (where they stand out from a plain background, the bounds of what differs from it), with a margin. Left out: the Excavation Site, whose minimap pictures show only the Wetlands above it (the dig is a cave the terrain's pictures don't show).",
+  "city-of-dalaran": [
+    { "region": [30.65, 30.85, 32.05, 32.25], "source": "by eye: the walled city on its island, in the Alterac hills the instance copies" }
+  ],
+  "the-drowned-city": [
+    { "region": [25.35, 56.0, 28.3, 57.95], "source": "the pictures' content against their plain background" }
+  ],
+  "blackmaw-hold": [
+    { "region": [24.05, 24.35, 27.55, 26.6], "source": "by eye: the grove and the snowy ridge, inside the outline round them" }
+  ],
+  "alcaz-prison": [
+    { "region": [26.3, 48.29, 26.82, 48.78], "source": "the pictures' content against their plain background" }
+  ],
+  "ruins-of-lordaeron": [
+    { "region": [30.85, 28.3, 32.25, 29.65], "source": "by eye: the ruined city and its walls" }
+  ],
+  "the-shapers-terrace": [
+    { "region": [32.0, 42.0, 36.0, 43.45], "source": "by eye: the terraces and the valley east of them (the ridge and the grassland south left out)" }
+  ],
+  "kroldok-stronghold": [
+    { "region": [38.95, 44.5, 41.2, 46.6], "source": "by eye: the stronghold's grey ground between the red hills and the river" }
+  ],
+  "the-hall-of-thanes": [
+    { "region": [31.4, 30.75, 32.6, 32.3], "source": "the pictures' content against their plain background" }
+  ]
+}

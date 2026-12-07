@@ -8,7 +8,7 @@
 --     area's name goes
 --   ns.MapFog.levels[zone map's art ID] = { lowest, highest }: the levels of the zone's areas
 --
--- Which pieces a zone has is taken from the OpenMap addon (v0.8.16, its table for game build 1.60.1.70245),
+-- Which pieces a zone has is taken from the OpenMap addon (v0.8.17, its table for game build 1.60.1.70245),
 -- https://github.com/openmap-world/openmap, which is under this licence:
 --
 -- MIT License

@@ -1,5 +1,5 @@
 -- The Terrain Map's sea, made by tools/make_minimap_sea.py from the game's tiles and terrain (game version
--- 1.60.1.71139): run that again, don't edit this. All textures are in Media.
+-- 1.60.1.71309): run that again, don't edit this. All textures are in Media.
 --   ns.MinimapSea.deep: the open sea's colour, which the map has where nothing is drawn
 --   ns.MinimapSea.cell: a tile's picture in a page: its pixels a side (the tile's and one round it), the
 --                       page's pixels a side, tiles a row

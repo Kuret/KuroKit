@@ -2,6 +2,7 @@
   "addons": ["Polestar", "Polestar_Skins", "Polestar_QuestDB", "Questie", "Spoken", "Spoken_Quests", "TalentsForeverBook",
     "OpenMap", "Baganator", "Auctionator"],
   "data": {
+    "DungeonMaps.lua": "tools/make_dungeon_maps.py <game folder> --refresh   (the dungeons' maps and bosses' spots; see the kurokit-dungeons skill)",
     "MinimapTiles.lua": "tools/make_minimap_tiles.py <OpenMap folder>   (needs OpenMap's tables for the new build)",
     "MinimapSea.lua": "tools/make_minimap_sea.py <game folder>",
     "MapFog.lua": "tools/make_map_fog.py <game folder> <OpenMap folder>",
@@ -55,6 +56,85 @@
       "for": "PolestarSkin (settings)", "in": "addon:Polestar", "file": "Core/Init.lua",
       "why": "the settings are read and written through these, and the guide is shown by ui.shown",
       "has": ["Polestar = ns", "function ns.Get(path)", "function ns.Set(path, value)", "ns.Get(\"ui.shown\") ~= false"]
+    },
+    {
+      "for": "PolestarSkin (the Journey)", "in": "addon:Polestar", "file": "UI/JourneyPanel.lua",
+      "why": "the panel's pieces as the layout re-anchors them, and the function of Polestar's own that it follows",
+      "has": ["UI.JourneyPanel = JP", "JP.rows = rows", "JP.frame = F", "JP.head = head", "JP.dest = dest", "JP.more = more",
+        "function JP.Refresh(force)", "r.Text:SetPoint(\"LEFT\", r.Icon, \"RIGHT\", 9, 0)",
+        "r.Time:SetPoint(\"RIGHT\", r, \"TOPRIGHT\", -PAD, -ROW_H / 2)", "r.Sub:SetPoint(\"TOPLEFT\", r.Text, \"BOTTOMLEFT\", 0, -2)",
+        "head.Label:SetPoint(\"LEFT\", head, \"LEFT\", PAD, 0)", "head.Icon:SetPoint(\"RIGHT\", head.Close, \"LEFT\", -2, 0)",
+        "head.Time:SetPoint(\"RIGHT\", head.Dot, \"LEFT\", -5, 0)"]
+    },
+    {
+      "for": "PolestarSkin (Along the way)", "in": "addon:Polestar", "file": "UI/GuideFrame.lua",
+      "why": "its heading, rule and rows (found as the frame's children), and the render that writes their words anew (guideRender follows)",
+      "has": ["along.Label:SetPoint(\"LEFT\", along, \"TOPLEFT\", PAD, -UP_TOGGLE / 2)", "along.Rule = W.Divider(along)",
+        "r = CreateFrame(\"Button\", nil, along)", "fillAlong(E)"]
+    },
+    {
+      "for": "PolestarSkin (Along the way)", "in": "addon:Polestar", "file": "UI/GuideFrameLayout.lua",
+      "why": "how a row's glyph and text are anchored at each layout (the text is moved by as much to the edge)",
+      "has": ["r.Text:SetPoint(\"TOPLEFT\", r, \"TOPLEFT\", TEXT_X - 2 + 13 + 9, -inset)", "function layoutAlong(width)"]
+    },
+    {
+      "for": "QuestTracker (the waypoint follows the guide's step)", "in": "addon:Polestar", "file": "Nav/Journey.lua",
+      "why": "Polestar's public navigation API: its target (with the quest and the leg's end) and its followers, one of which sets the game's pin",
+      "has": ["API.minor = 1", "function API.Target()", "function API.Follow(owner, fn, opts)", "function API.Unfollow(owner)",
+        "next = stopAhead(t),", "quest = quest and quest > 0 and quest or nil,"]
+    },
+    {
+      "for": "Windows (the world map's size, by its corner)", "in": "blizzard", "file": "Blizzard_WorldMap/Blizzard_WorldMap.lua",
+      "why": "the map part's size Blizzard sets (and the hooks after which ours goes back on), and its own refit",
+      "has": ["function WorldMapMixin:Minimize()", "self:SetSize(self.minimizedWidth, self.minimizedHeight);",
+        "self.minimizedWidth = 702;", "self.questLogWidth = 333;", "self:OnFrameSizeChanged();"]
+    },
+    {
+      "for": "Windows (the world map's size: the quest log beside it)", "in": "blizzard", "file": "Blizzard_WorldMap/QuestLogOwnerMixin.lua",
+      "why": "showing or hiding the quest log sets the window's width from Blizzard's map width",
+      "has": ["function QuestLogOwnerMixin:SetQuestLogPanelShown(shown)", "self:SetWidth(self.minimizedWidth + self.questLogWidth);"]
+    },
+    {
+      "for": "Windows (the world map's size: the quest log's backgrounds)", "in": "blizzard", "file": "Blizzard_UIPanels_Game/Mainline/QuestMapFrame.xml",
+      "why": "the list's and the details' backgrounds are sized to their art; a taller window gets them anchored to the bottom",
+      "has": ["<Texture parentKey=\"Background\" atlas=\"QuestLog-main-background\" useAtlasSize=\"true\">",
+        "<Texture parentKey=\"Bg\" atlas=\"QuestDetailsBackgrounds\" useAtlasSize=\"true\">",
+        "<Frame parentKey=\"DetailsFrame\" mixin=\"QuestLogQuestDetailsMixin\" hidden=\"true\">"]
+    },
+    {
+      "for": "Trainer (Upcoming Spells: the panel beside the spellbook)", "in": "blizzard",
+      "file": "Blizzard_PlayerSpells/Camelot/Blizzard_PlayerSpellsFrame.xml",
+      "why": "the panel hangs off the spells window and shows while its spellbook part does",
+      "has": ["<Frame name=\"PlayerSpellsFrame\" mixin=\"PlayerSpellsFrameMixin\"", "<Frame parentKey=\"SpellBookFrame\""]
+    },
+    {
+      "for": "DungeonCard (the dungeons, their bosses and loot)", "in": "addon:Polestar", "file": "Dungeons/Dungeons.lua",
+      "why": "the card reads Polestar's dungeons: by key, by name, by the instance's map; the bosses with their creature, role and loot; the quests; and opens its page or points the way",
+      "has": ["Dungeons.Bosses(key) -> { { order, name, npc, level, object, role, encounter, loot = { itemID, ... }",
+        "function Dungeons.Get(key)", "function Dungeons.Find(text)", "function Dungeons.ForMap(mapID)",
+        "function Dungeons.BestAt(key)", "function Dungeons.Quests(key, faction)", "function Dungeons.Open(key)",
+        "function Dungeons.GuideTo(key)", "minLevel = s.minLevel, maxLevel = s.maxLevel"]
+    },
+    {
+      "for": "ZoneProgress (the quests by zone)", "in": "addon:Polestar", "file": "Lookup/Codex.lua",
+      "why": "every quest with its zone (a map's ID), its giver, what comes before it and what closes it; the givers' places",
+      "has": ["--   Codex.Each(kind, fn(id, name, quality, status))", "function Codex.IsLoaded()",
+        "races = tonumber(t[4]), classes = tonumber(t[5]), zone = tonumber(t[6]),",
+        "start = { npc = numbers(t[7]), object = numbers(t[8]), item = numbers(t[9]) },",
+        "pre = numbers(t[12]), rewards = numbers(t[13]), choices = numbers(t[14]), preAny = numbers(t[15]),",
+        "rec.closedBy = numbers(sub(f, 2))", "rec.repeatable = true", "rec.unseen = true",
+        "out[p] = { map = map, x = tonumber(g[k]) / 10, y = tonumber(g[k + 1]) / 10, f = f,"]
+    },
+    {
+      "for": "ZoneProgress (whether a quest is for you)", "in": "addon:Polestar", "file": "Lookup/Sources.lua",
+      "why": "Polestar's word on a quest: another side's, race's, class's or a profession's doesn't count; done; a level to reach",
+      "has": ["Lookup.PlayerInfo = playerInfo", "Lookup.QuestBlock = questBlock", "return \"faction\", sideText(side)",
+        "return \"profession\", text", "return \"level\", levelText(q.minLevel)", "return \"done\", L[\"Already done\"]"]
+    },
+    {
+      "for": "QuestTracker (Polestar's arrow steps aside)", "in": "addon:Polestar", "file": "Nav/Arrow.lua",
+      "why": "the arrow hides while a follower shows the way and Polestar's own setting for it is on",
+      "has": ["and not (ns.Get(\"nav.arrowToFollower\") and Nav.FollowerShows and Nav.FollowerShows())"]
     },
     {
       "for": "PolestarSkin (the guide window's parts)", "in": "addon:Polestar", "file": "UI/GuideFrame.lua",
@@ -161,6 +241,65 @@
       "for": "Bags (the bank)", "in": "blizzard", "file": "Blizzard_UIPanels_Game/Mainline/BankFrameTemplates.lua",
       "why": "hiding Blizzard's bank frame ends the visit, so it is shrunk instead",
       "has": ["C_Bank.CloseBankFrame();", "OpenAllBags(self);", "function BankFrameBaseMixin:GetActiveBankType()"]
+    },
+    {
+      "for": "AuctionPrices (the tooltip line under the sell price)", "in": "blizzard", "file": "Blizzard_SharedXMLGame/Tooltip/TooltipDataRules.lua",
+      "why": "Blizzard writes the sell price from its own call for that line, which runs before an addon's: the Auction line follows it",
+      "has": ["TooltipDataProcessor.AddLinePostCall(LineTypeEnums.SellPrice, TooltipDataRules.SellPrice);",
+        "if price and not tooltip.isShopping then"]
+    },
+    {
+      "for": "AuctionPrices (the tooltip line under the sell price)", "in": "blizzard", "file": "Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua",
+      "why": "the item being shown is read from the tooltip while its lines are written",
+      "has": ["function TooltipDataHandlerMixin:GetProcessingTooltipInfo()", "self.processingInfo = info;"]
+    },
+    {
+      "for": "AuctionPrices (the sell tab's list of what can be auctioned)", "in": "blizzard", "file": "Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseFrame.lua",
+      "why": "a click in the list calls the frame's own way of putting a thing up for sale",
+      "has": ["function AuctionHouseFrameMixin:SetPostItem(itemLocation)", "self.ItemSellFrame:SetItem(itemLocation);",
+        "self.CommoditiesSellFrame:SetItem(itemLocation);"]
+    },
+    {
+      "for": "AuctionPrices (the sell tab's list of what can be auctioned)", "in": "blizzard", "file": "Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseFrame.xml",
+      "why": "the list takes its room from the bottom of Blizzard's list, by re-anchoring that one's bottom left",
+      "has": ["<Frame parentKey=\"ItemSellList\" inherits=\"AuctionHouseItemListTemplate\" hidden=\"true\">",
+        "<Anchor point=\"BOTTOMLEFT\" relativeKey=\"$parent.ItemSellFrame\" relativePoint=\"BOTTOMRIGHT\" x=\"1\" y=\"0\"/>",
+        "<Anchor point=\"TOPLEFT\" relativeKey=\"$parent.ItemSellList\" relativePoint=\"TOPLEFT\"/>"]
+    },
+    {
+      "for": "AuctionPrices (your auctions that are undercut)", "in": "blizzard", "file": "Blizzard_AuctionHouseUI/Mainline/Blizzard_AuctionHouseAuctionsFrame.xml",
+      "why": "the rows of this list get the undercut mark",
+      "has": ["<Frame parentKey=\"AllAuctionsList\" inherits=\"AuctionHouseItemListTemplate\">"]
+    },
+    {
+      "for": "AuctionPrices (your auctions that are undercut)", "in": "blizzard", "file": "Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseItemList.lua",
+      "why": "a row keeps what it shows in rowData, and the list is a scroll box filled through a table builder",
+      "has": ["self:GetItemList():SetSelectedEntry(self.rowData);",
+        "ScrollUtil.RegisterTableBuilder(self.ScrollBox, tableBuilder, ElementDataTranslator);"]
+    },
+    {
+      "for": "AuctionPrices (your auctions that are undercut)", "in": "blizzard", "file": "Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseAuctionsFrame.lua",
+      "why": "the list's rows are the game's records of your auctions (their key, price and state)",
+      "has": ["self.AllAuctionsList:SetDataProvider(AuctionsSearchStarted, C_AuctionHouse.GetOwnedAuctionInfo, C_AuctionHouse.GetNumOwnedAuctions,"]
+    },
+    {
+      "for": "AuctionPrices (all of a thing in the sell form, and Auction all)", "in": "blizzard", "file": "Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseSellFrame.lua",
+      "why": "the form's own amount box, its count of what can be posted, and its button, which is pressed for a post",
+      "has": ["function AuctionHouseAlignedQuantityInputFrameMixin:SetQuantity(quantity)",
+        "function AuctionHouseSellFrameMixin:GetMaxQuantity()", "function AuctionHouseSellFrameMixin:UpdatePostState()",
+        "function AuctionHouseSellFramePostButtonMixin:OnClick()", "self:GetParent():PostItem();",
+        "function AuctionHouseSellFrameMixin:UpdatePostButtonState()",
+        "function AuctionHouseSellFrameMixin:GetItem()"]
+    },
+    {
+      "for": "AuctionPrices (what a quest still asks for is kept)", "in": "addon:Polestar", "file": "Quests/BagMarks.lua",
+      "why": "Polestar's word on whether a quest in the log or ahead in its guide still asks for an item",
+      "has": ["function Q.IsItemNeeded(itemID)"]
+    },
+    {
+      "for": "AuctionPrices (what a quest still asks for is kept)", "in": "addon:Polestar", "file": "Quests/QuestDB.lua",
+      "why": "where that function is reached from outside: Polestar.QuestDB",
+      "has": ["ns.QuestDB = Q"]
     },
     {
       "for": "AuctionPrices (the sell tab)", "in": "blizzard", "file": "Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseItemSellFrame.lua",

@@ -158,6 +158,8 @@ local textures = {}
 local function Texture()
     local t = { shown = false }
     function t:SetSnapToPixelGrid() end
+    function t:SetWidth(w) self.w = w end
+    function t:SetShown(on) self.shown = on and true or false end
     function t:SetTexelSnappingBias() end
     function t:SetDrawLayer(_, sub) self.sub = sub end
     function t:SetAllPoints() end
@@ -191,6 +193,7 @@ local function Text()
     function f:GetStringWidth() return #self.text * self.size * 0.5 end
     function f:SetPoint(_, _, _, x, y) self.x, self.y = x, y end
     function f:SetAlpha(a) self.alpha = a end
+    function f:SetJustifyH(how) self.justify = how end
     function f:Show() self.shown = true end
     function f:Hide() self.shown = false end
     texts[#texts + 1] = f
@@ -203,9 +206,11 @@ function CreateFrame()
     layer = { scripts = {}, shown = true }
     first = first or layer
     function layer:SetClipsChildren() end
+    function layer:ClearAllPoints() end
     function layer:Show() self.shown = true end
     function layer:Hide() self.shown = false end
     function layer:IsShown() return self.shown end
+    function layer:SetShown(on) self.shown = on and true or false end
     layer.CreateFontString = function() return Text() end
     function layer:SetAllPoints() end
     function layer:SetFrameLevel(l) self.level = l end
@@ -278,6 +283,10 @@ function ns.safecall(f, ...) return f(...) end
 function ns:On() end
 function ns:Print(s) printed[#printed + 1] = s end
 function ns.PadActive() return padOn end
+local padEnabled, padInterface, padSeen = false, false, 0
+function ns.PadEnabled() return padEnabled end
+function ns.PadInterface() return padInterface end
+function ns.PadSeen() padSeen = padSeen + 1 end
 C_Map.SetUserWaypoint = function(point) pin = point end
 C_Map.HasUserWaypoint = function() return pin ~= nil end
 C_Map.ClearUserWaypoint = function() pin = nil end
@@ -291,7 +300,10 @@ return {
     setTime = function(t) now = t end,
     setCursor = function(x, y) cursorX, cursorY = x, y end,
     setCombat = function(on) combat = on end,
-    setPad = function(on) padOn = on end,
+    setPad = function(on) padOn = on padEnabled = on end,
+    setPadEnabled = function(on) padEnabled = on end,
+    setPadInterface = function(on) padInterface = on end,
+    padSeen = function() return padSeen end,
     pad = function() for _, f in ipairs(pads) do if f.pad then return f end end end,
     closed = function() return closed end,
     pin = function() return pin end,
@@ -753,7 +765,9 @@ frame()
 pad = env.pad()
 assert pad is not None and pad.shown
 n0, w0, z0 = view()
-pad.scripts.OnGamePadStick(pad, "Left", 1, 1)       # (the left stick is the game's)
+# (the left stick is the game's: handed on; the camera's stick is taken, so the camera stays still)
+assert pad.scripts.OnGamePadStick(pad, "Left", 1, 1) is True
+assert pad.scripts.OnGamePadStick(pad, "Right", 0, 0) is False
 for _ in range(10):
     frame()
 n0, w0, z0 = view()
@@ -769,6 +783,20 @@ assert z1 > z0 * 1.1 and w1 < w0 - 20, (z0, z1, w0, w1)
 close(n1, n0, 1.0)
 pad.scripts.OnGamePadButtonDown(pad, "PADDUP")      # (not ours: on to the game)
 assert pad.passes is True
+# (the camera's stick as buttons: taken, and they steer: west and north here, until they are let go)
+nb, wb, zb = view()
+pad.scripts.OnGamePadButtonDown(pad, "PADRSTICKLEFT")
+assert pad.passes is False
+pad.scripts.OnGamePadButtonDown(pad, "PADRSTICKUP")
+for _ in range(10):
+    frame()
+na, wa, za = view()
+assert wa > wb + 20 and na > nb + 20, (wb, wa, nb, na)
+pad.scripts.OnGamePadButtonUp(pad, "PADRSTICKLEFT")
+pad.scripts.OnGamePadButtonUp(pad, "PADRSTICKUP")
+for _ in range(5):
+    frame()
+close(view()[1], wa, 1.0)
 for _ in range(40):
     frame()
 # A: a pin at the view's middle on the zone shown; A again takes it away.
@@ -799,7 +827,209 @@ frame()
 assert pad.shown
 pad.scripts.OnGamePadButtonDown(pad, "PAD2")
 assert env.closed() == 1
+# A button the game has, held while one of ours is pressed: its letting go goes to the game too, as its press did
+# (else the game thinks it still held).
+pad.scripts.OnGamePadButtonDown(pad, "PADLSHOULDER")
+assert pad.passes is True
+pad.scripts.OnGamePadButtonDown(pad, "PADRSTICKLEFT")
+assert pad.passes is False
+pad.scripts.OnGamePadButtonUp(pad, "PADLSHOULDER")
+assert pad.passes is True, "the game's button let go here, kept from the game"
+pad.scripts.OnGamePadButtonUp(pad, "PADRSTICKLEFT")
+assert pad.passes is False, "ours let go: kept here, as its press was"
+for _ in range(3):
+    frame()
+# A trigger held: its "up" can come while it is still held (it stands in for a modifier key, say). Where the
+# controller's own state says it is held, that is what counts: zooming goes on until the state says let go.
+lua.execute("""
+PadButtons, QuestShown = {}, false
+C_GamePad = {
+    ButtonIndexToBinding = function(i) return ({ [0] = "PADDUP", [1] = "PADRTRIGGER", [2] = "PADLTRIGGER" })[i] end,
+    GetDeviceMappedState = function()
+        return { buttons = { false, PadButtons.R or false, PadButtons.L or false } }
+    end,
+}
+-- The quest log: a heading and three quests, 20 high each, in a list 50 high (its top at 200).
+QuestRows, QuestClicks, Tracked = {}, {}, nil
+local function Row(id, index, top)
+    local row = { questID = id, questLogIndex = index, top = top }
+    function row:IsShown() return true end
+    function row:GetTop() return self.top + QuestScrollFrame.v end
+    function row:GetBottom() return self:GetTop() - 20 end
+    function row:GetFrameLevel() return 3 end
+    function row:Click(button) QuestClicks[#QuestClicks + 1] = (self.questID or ("head" .. self.questLogIndex)) .. ":" .. button end
+    return row
+end
+-- (as Blizzard's pools: the active objects are the keys)
+local function Pool(list)
+    local active = {}
+    for _, row in ipairs(list) do active[row] = true end
+    return { EnumerateActive = function() return pairs(active) end }
+end
+local heads, titles = { Row(nil, 1, 200) }, { Row(301, 2, 180), Row(302, 3, 160), Row(303, 4, 140) }
+QuestScrollFrame = { v = 40, IsVisible = function() return QuestShown end,
+    GetVerticalScroll = function(s) return s.v end, SetVerticalScroll = function(s, v) s.v = v end,
+    GetVerticalScrollRange = function() return 300 end,
+    GetTop = function() return 200 + 40 end, GetBottom = function() return 150 + 40 end,
+    titleFramePool = Pool(titles), headerFramePool = Pool(heads) }
+QuestDetailsShown = false
+QuestMapFrame = { DetailsFrame = { IsShown = function() return QuestDetailsShown end,
+    BackFrame = { BackButton = { Click = function() QuestDetailsShown = false; QuestClicks[#QuestClicks + 1] = "back" end } } } }
+C_SuperTrack = { SetSuperTrackedQuestID = function(id) Tracked = id end, GetSuperTrackedQuestID = function() return Tracked end,
+    ClearAllSuperTracked = function() Tracked = nil end }
+""")
+
+frame()
+pad.scripts.OnGamePadStick(pad, "Right", 0, 0)
+g.PadButtons.R = True
+z0 = view()[2]
+pad.scripts.OnGamePadButtonDown(pad, "PADRTRIGGER")
+pad.scripts.OnGamePadButtonUp(pad, "PADRTRIGGER")       # (too early: still held)
+for _ in range(10):
+    frame()
+z1 = view()[2]
+assert z1 > z0 * 1.1, (z0, z1)
+g.PadButtons.R = False
+for _ in range(5):
+    frame()
+z2 = view()[2]
+for _ in range(5):
+    frame()
+close(view()[2], z2, z2 * 1e-6)
+# (a trigger that stands in for a modifier key: no press at all while it is held, then press and letting go
+# together when it is let go. Held, it zooms all the same; the late press and letting go change nothing.)
+g.PadButtons.R = True
+for _ in range(10):
+    frame()
+z3 = view()[2]
+assert z3 > z2 * 1.1, (z2, z3)
+g.PadButtons.R = False
+pad.scripts.OnGamePadButtonDown(pad, "PADRTRIGGER")
+pad.scripts.OnGamePadButtonUp(pad, "PADRTRIGGER")
+for _ in range(5):
+    frame()
+close(view()[2], z3, z3 * 0.02)
+# The D-pad: right gives the controller to the quest log (where there is one), whose list the stick then scrolls
+# while the map stays; the triggers and A are the game's there; left gives it back to the map.
+pad.scripts.OnGamePadButtonDown(pad, "PADDRIGHT")
+assert pad.passes is True, "the D-pad was taken with no quest log to go to"
+g.QuestShown = True
+pad.scripts.OnGamePadButtonDown(pad, "PADDRIGHT")
+assert pad.passes is False
+before = view()
+pad.scripts.OnGamePadStick(pad, "Right", 1, -1)
+for _ in range(10):
+    frame()
+assert g.QuestScrollFrame.v > 40 + 50, g.QuestScrollFrame.v
+assert view() == before, "the map moved while the quest log had the controller"
+pad.scripts.OnGamePadStick(pad, "Right", 0, 0)
+pad.scripts.OnGamePadButtonDown(pad, "PADRTRIGGER")
+assert pad.passes is True, "the trigger is the game's while the quest log has the controller"
+# (the D-pad picks a row, the first one to start with, marked; A opens it: a quest's text, a heading folds)
+frame()
+pad.scripts.OnGamePadButtonDown(pad, "PADDDOWN")
+pad.scripts.OnGamePadButtonDown(pad, "PADDDOWN")
+assert pad.passes is False
+pad.scripts.OnGamePadButtonDown(pad, "PAD1")
+assert list(g.QuestClicks.values()) == ["302:LeftButton"], list(g.QuestClicks.values())
+# (the picked row kept in the list's view: two rows down from the top of a 50 high list scrolls it)
+assert g.QuestScrollFrame.v >= 40, g.QuestScrollFrame.v
+# (Y focuses that quest, and again lets it go)
+pad.scripts.OnGamePadButtonDown(pad, "PAD4")
+assert g.Tracked == 302
+pad.scripts.OnGamePadButtonDown(pad, "PAD4")
+assert g.Tracked is None
+# (a quest's text open: B goes back to the list; on the list, B closes the map)
+g.QuestDetailsShown = True
+frame()
+pad.scripts.OnGamePadButtonDown(pad, "PAD2")
+assert list(g.QuestClicks.values())[-1] == "back" and not g.QuestDetailsShown
+pad.scripts.OnGamePadButtonDown(pad, "PADDUP")
+pad.scripts.OnGamePadButtonDown(pad, "PADDUP")
+pad.scripts.OnGamePadButtonDown(pad, "PADDUP")
+pad.scripts.OnGamePadButtonDown(pad, "PAD1")
+assert list(g.QuestClicks.values())[-1] == "head1:LeftButton", "up past the top stays on the first row"
+pad.scripts.OnGamePadStick(pad, "Right", 1, -1)
+pad.scripts.OnGamePadButtonDown(pad, "PADDLEFT")
+assert pad.passes is False
+for _ in range(5):
+    frame()
+assert view()[1] < before[1] - 5, "back on the map, the stick moves it again"
+pad.scripts.OnGamePadStick(pad, "Right", 0, 0)
+g.QuestShown = False
 env.setPad(False)
 frame()
 assert not pad.shown
-print("12 ok: the controller steers the map: stick and triggers, a pin at the middle, to you, close; not in combat")
+# A controller switched on while you play with the mouse: the frame takes the stick (which says the controller is
+# what you play with now), its dot and line stay away until then.
+env.setPadEnabled(True)
+frame()
+assert pad.shown and not pad.marks.shown
+seen = env.padSeen()
+pad.scripts.OnGamePadStick(pad, "Right", 1, 0)
+assert env.padSeen() == seen + 1
+pad.scripts.OnGamePadStick(pad, "Right", 0, 0)
+# The game's gamepad interface: our frame stays down (the game's own controls steer its map).
+env.setPad(True)
+env.setPadInterface(True)
+frame()
+assert not pad.shown
+print("12 ok: the controller steers the map: stick and triggers, a pin at the middle, to you, close; not in combat; "
+      "the camera's stick alone is taken; a held trigger keeps zooming; the D-pad to the quest log, a row picked "
+      "and opened, a quest focused, back; "
+      "not with the game's gamepad interface")
+
+# 13. The gamepad interface: Blizzard's own controls steer. Where they ask for a pan the map shown can't follow,
+# the view goes a map out; a zoom closer than Blizzard's closest is ours and holds while the stick is held; with
+# the quest log having the controller, nothing of this runs.
+wm.SetMapID(wm, 1429)
+for _ in range(30):
+    frame()
+g.PadFocus = True
+wm.IsCanvasGamepadFocus = lua.eval("function() return PadFocus end")
+sc.gamepadScrollSpeed = lua.table(X=0, Y=0)
+sc.gamepadZoom, sc.gamepadZoomSpeed = 0, 1.0
+g.PadMost = sc.currentScale * 2
+sc.GetScaleForMaxZoom = lua.eval("function() return PadMost end")
+
+
+def native(dt=0.02):
+    """A frame: Blizzard's own zoom puts its closest back while its stick is held, then our part after it."""
+    if sc.gamepadZoom != 0 and sc.currentScale > g.PadMost:
+        sc.InstantPanAndZoom(sc, g.PadMost, sc.currentScrollX, sc.currentScrollY)
+    sc.hooks.OnUpdate(sc, dt)
+    frame(dt)
+
+
+assert wm.mapID == 1429
+# (a pan east at the fitted zone: Elwynn can't follow, so the view goes out to the continent and on)
+sc.gamepadScrollSpeed.X = 600
+n0, w0, z0 = view()
+for _ in range(10):
+    native()
+n1, w1, z1 = view()
+assert wm.mapID != 1429 and w1 < w0 - 1, (wm.mapID, w0, w1)
+sc.gamepadScrollSpeed.X = 0
+# (zoomed to Blizzard's closest, the stick still held: closer, and held there frame after frame)
+g.PadMost = sc.currentScale
+sc.gamepadZoom = 1.0
+for _ in range(20):
+    native()
+n2, w2, z2 = view()
+assert sc.currentScale > g.PadMost * 1.3, (sc.currentScale, g.PadMost)
+sc.gamepadZoom = 0
+for _ in range(5):
+    native()
+close(view()[2], z2, z2 * 0.01)
+# (the quest log has the controller: the map's pan is not carried on)
+g.PadFocus = False
+sc.gamepadScrollSpeed.X = 600
+before = view()
+for _ in range(3):
+    native()
+close(view()[1], before[1], 1e-6)
+sc.gamepadScrollSpeed.X = 0
+env.setPadInterface(False)
+env.setPad(False)
+print("13 ok: the gamepad interface: a pan past the map shown goes a map out, a zoom past Blizzard's closest "
+      "holds; nothing while the quest log has the controller")

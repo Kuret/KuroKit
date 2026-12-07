@@ -39,6 +39,8 @@ local function Region(kind, name, parent, template)
     function f:SetAlpha(a) self.alpha = a end
     function f:GetAlpha() return self.alpha end
     function f:SetTexture(t) self.texture = t end
+    function f:SetAtlas(a) self.atlas = a end
+    function f:SetShown(on) self.shown = on end
     function f:CreateFontString() return Region("FontString", nil, self) end
     function f:CreateTexture() return Region("Texture", nil, self) end
     function f:GetBagID() return self.parent:GetID() end
@@ -181,6 +183,11 @@ function ns:NewModule() kept = {} return kept end
 function ns.safecall(f, ...) return f(...) end
 function ns:On(event, fn) handlers[event] = handlers[event] or {} table.insert(handlers[event], fn) end
 function ns:Print(s) printed[#printed + 1] = s end
+-- (Auction Prices' answer: linen and the leggings are better auctioned; the leggings are bound, though)
+function ns.AuctionBetter(id, name, count)
+    assert(type(name) == "string" and type(count) == "number")
+    return id == 2589 or id == 2385
+end
 assert(EUI_Bags == nil)
 assert(load(src, "Bags"))("KuroKit", ns)
 -- Polestar, loading after KuroKit, hands its painter to the table it finds.
@@ -280,6 +287,8 @@ for h in texts(w, GROUPS):
     assert len(below) == 1, (h.text, h.x, h.y)
 assert 12 + 9 * 42 - 5 + 10 <= w.w <= 12 + 12 * 42 - 5 + 10 and w.h > 64 + 36
 gaps = sorted({round(b.x) for b in up})
+auction = [f for f in env.frames.values() if f.kind == "FontString" and f.text == "AH" and f.shown]
+assert len(auction) == 1 and auction[0].parent.tex == 2589, "the letters AH: on the linen only"
 assert len([b for b in up if env.marked[b]]) == 14 and env.marked[free[0]] is False
 print("2 ok: the bag key opens the window: %s; titles %s; 13 items in %d buttons (27 linen as one) and one "
       "free slot standing for %d, the crafting bag's 3 as another; Polestar's painter got every button; "

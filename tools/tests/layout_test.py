@@ -44,6 +44,7 @@ local function Region(width, right)
     function f:SetJustifyH(j) self.justify = j end
     function f:SetWordWrap() end
     function f:SetFont(file, size, flags) self.font = { file, size, flags } end
+    function f:GetFont() if self.font then return self.font[1], self.font[2], self.font[3] end return "x", 12, "" end
     function f:SetTextColor(r, g, b) self.color = { r, g, b } end
     function f:SetText(s) self.text = s end
     function f:GetText() return self.text end
@@ -61,6 +62,8 @@ local function Region(width, right)
     function f:SetAlpha(a) self.alpha = a end
     function f:SetSize(w) self.width = w end
     function f:GetEffectiveScale() return 1 end
+    function f:SetFrameLevel(l) self.level = l end
+    function f:GetFrameLevel() return self.level or 3 end
     function f:HookScript(_, fn) self.hooked = fn end
     function f:GetChildren() return table.unpack(self.children or {}) end
     function f:SetClampRectInsets(l, r, t, b) self.clamp = { l, r, t, b } end
@@ -71,9 +74,11 @@ local function Region(width, right)
     function f:SetShadowOffset(x, y) self.shadow = { x, y } end
     function f:SetShadowColor() end
     function f:GetScript() return self.leave end
+    function f:GetParent() return self.parent end
     return f
 end
-function CreateFrame() return Region() end
+local made = {}
+function CreateFrame() local f = Region() made[#made + 1] = f return f end
 UIParent = Region(2000, 2000)
 function hooksecurefunc(t, name, hook)
     local orig = t[name]
@@ -128,6 +133,7 @@ end
 assert(load(src, "PolestarSkin"))("KuroKit", ns)
 return { Region = Region, skins = skins, layouts = layouts, settings = settings, module = kept, printed = printed,
     bar = function(frame) return barOn[frame] end, ns = ns,
+    holders = function() local out = {} for frame in pairs(barOn) do out[#out + 1] = frame end return out end,
     guideQuest = function() return guideQuests[#guideQuests] end,
     later = function() local due = soon soon = {} for _, fn in ipairs(due) do fn() end end,
     trackerHidden = function() return trackerHidden end }
@@ -215,8 +221,22 @@ banner.Later.Label.SetPoint(banner.Later.Label, "LEFT", banner.Later, "LEFT", 0,
 banner.Text.SetText(banner.Text, "Escort: Helping Hands")
 banner.Icon.SetPoint(banner.Icon, "TOPLEFT", banner, "TOPLEFT", 12, -10)
 banner.Text.SetPoint(banner.Text, "TOPLEFT", banner, "TOPLEFT", 33, -9)
+# Along the way: a heading, a rule and two rows (a glyph, a text), laid out by Polestar from the window's left.
+along = R(310, 310)
+along.Label, along.Rule = R(120, 132), R()
+along.Label.SetPoint(along.Label, "LEFT", along, "TOPLEFT", 12, -11)
+along.Label.SetText(along.Label, "Along the way, until step 76")
+arows = []
+for words, top in (("Collect Beast Entrails 13/15", -24), ("Kill Eastsea Musketeer 3/10", -46)):
+    arow = R(310, 310)
+    arow.Icon, arow.Text = R(13), R(240, 270)
+    arow.Text.SetPoint(arow.Text, "TOPLEFT", arow, "TOPLEFT", 42, -4)
+    arow.Text.SetText(arow.Text, words)
+    arow.top = top
+    arows.append(arow)
+along.children = lua.table(*arows)
 parts = lua.table(window=window, rows=lua.table(*rows), nav=nav, person=person, tip=tip, after=after, here=here,
-                  body=body, goals=goals, banner=banner)
+                  body=body, goals=goals, banner=banner, along=along)
 
 
 def polestar_pass(text_x=None, render=False):
@@ -344,7 +364,23 @@ assert points(pace.Text) == [("LEFT", "RIGHT", 7, 0), ("RIGHT", "RIGHT", -8, 0)]
 assert points(pace.Icon) == [("LEFT", "LEFT", 300 - 8 - 120 - 7 - 12, -1)], points(pace.Icon)
 assert points(tip.Toggle) == [("TOPLEFT", "TOPLEFT", 300 - 8 - 102 - 4 - 18, -3)], points(tip.Toggle)
 assert points(pace.Rest) == [("TOPRIGHT", "BOTTOMRIGHT", 0, -3)]
-assert fold.Text.justify == "RIGHT" and points(fold.Icon) == [("RIGHT", "RIGHT", -(36 + 6), 0)]
+assert fold.Text.justify == "RIGHT" and points(fold.Icon) == [("RIGHT", "TOPRIGHT", -(36 + 6), -7)], points(fold.Icon)
+# Along the way: the rows "- ..." at the edge without glyphs, the heading a section's over the first row, at the edge
+a1, a2 = arows
+assert a1.Text.text == "- Collect Beast Entrails 13/15" and a1.Text.justify == "RIGHT" and not a1.Icon.shown
+assert a1.Text.right == 292 and a2.Text.right == 292 and not a2.Icon.shown
+assert points(along.Label) == [("BOTTOMRIGHT", "TOPRIGHT", 0, 14)], points(along.Label)
+same = lua.eval("function(a, b) return rawequal(a, b) end")
+assert same(along.Label.points[1][2], a1.Text), "the heading hangs over the first row's words"
+holder = [h for h in env.holders().values() if h.level is not None]
+assert holder and all(h.level == 2 for h in holder), [h.level for h in holder]
+assert abs(along.Label.font[2] - 19.2) < 1e-6 and list(along.Label.color.values()) == [1, 0.82, 0]
+assert along.Rule.alpha == 0
+# (Polestar writes the rows' words anew at a render: put right again then, once)
+a1.Text.SetText(a1.Text, "Collect Beast Entrails 14/15")
+a1.Icon.Show(a1.Icon)
+hooks.guideRender(None, parts)
+assert a1.Text.text == "- Collect Beast Entrails 14/15" and not a1.Icon.shown and a1.Text.right == 292
 assert here.Panel.alpha == 0 and here.Edge.alpha == 0
 # The rows of While you're here: text right-aligned, the glyph before it, the heading to the edge.
 assert hrow.Text.justify == "RIGHT" and hrow.Sub.justify == "RIGHT" and here.Label.right == 292
@@ -542,6 +578,66 @@ assert list(sw.Label.color.values()) == [1, 0.82, 0]
 assert not said(), said()
 print("6 ok: the menu of guides as the heading: its name ends at the edge in gold, its glyph, count and arrow clear")
 
+# The Journey (the list of the way there): Polestar's own panel, under the step. Its heading's arrow ends 14 in
+# from the window's right, a row's time too; the edge is 18 in.
+jf, jhead, jdest, jmore, jrow = R(310, 310), R(310, 310), R(260, 299), R(0, 120), R(310, 310)
+jf.parent = body
+jhead.Label, jhead.Icon, jhead.Close, jhead.Time = R(42, 56), R(12, 296), R(20, 302), R(30)
+jhead.Label.SetPoint(jhead.Label, "LEFT", jhead, "LEFT", 14, 0)
+jhead.Icon.SetPoint(jhead.Icon, "RIGHT", jhead, "RIGHT", -14, 0)
+jhead.Close.SetPoint(jhead.Close, "RIGHT", jhead, "RIGHT", -8, 0)
+jhead.Close.Hide(jhead.Close)
+jhead.Time.SetPoint(jhead.Time, "RIGHT", jhead.Icon, "LEFT", -60, 0)
+jdest.SetPoint(jdest, "LEFT", jf, "TOPLEFT", 39, -9)
+jmore.Hide(jmore)
+jrow.Text, jrow.Time, jrow.Icon, jrow.Num, jrow.Sub, jrow.Bar = R(170), R(56, 296), R(13), R(22), R(226), R(2)
+jrow.Num.SetPoint(jrow.Num, "LEFT", jrow, "TOPLEFT", 4, -12)
+jrow.Icon.SetPoint(jrow.Icon, "LEFT", jrow, "TOPLEFT", 37, -12)
+jrow.Text.SetPoint(jrow.Text, "LEFT", jrow.Icon, "RIGHT", 9, 0)
+jrow.Time.SetPoint(jrow.Time, "RIGHT", jrow, "TOPRIGHT", -14, -12)
+jrow.Sub.SetPoint(jrow.Sub, "TOPLEFT", jrow.Text, "BOTTOMLEFT", 0, -2)
+jrow.Text.SetText(jrow.Text, "Hearth to Farholde Keep")
+journey = lua.table(frame=jf, head=jhead, dest=jdest, more=jmore, rows=lua.table(jrow),
+                    Refresh=lua.eval("function() if PolestarWritesJourney then PolestarWritesJourney() end end"))
+g.Polestar.UI.JourneyPanel = journey
+hooks.guideLayout(parts, 310, 120)
+assert points(jhead.Icon) == [("RIGHT", "RIGHT", -18, 0)] and points(jhead.Label) == [("RIGHT", "LEFT", -10, 0)]
+assert abs(jhead.Label.font[2] - 15.6) < 1e-6 and list(jhead.Label.color.values()) == [0.75, 0.61, 0]
+assert jdest.justify == "RIGHT" and jdest.right == 292 and jmore.justify == "LEFT"
+assert points(jrow.Time) == [("RIGHT", "TOPRIGHT", -18, -12)] and jrow.Time.right == 292
+assert points(jrow.Text) == [("RIGHT", "LEFT", -8, 0)] and jrow.Text.justify == "RIGHT"
+# (the glyph before the words, 23 letters wide, and the number before the glyph; the line under them out to the edge)
+assert points(jrow.Icon) == [("RIGHT", "RIGHT", -(138 + 7), 0)] and points(jrow.Num) == [("RIGHT", "LEFT", -6, 0)]
+assert points(jrow.Sub) == [("TOPRIGHT", "BOTTOMRIGHT", 64, -2)] and jrow.Sub.justify == "RIGHT"
+assert jrow.Bar.alpha == 0
+# (a second pass moves nothing; Polestar writing a row anew by itself puts the glyph before the new words)
+hooks.guideLayout(parts, 310, 120)
+assert points(jrow.Time) == [("RIGHT", "TOPRIGHT", -18, -12)] and points(jhead.Icon) == [("RIGHT", "RIGHT", -18, 0)]
+g.PolestarWritesJourney = lambda: jrow.Text.SetText(jrow.Text, "Walk to the dock")
+journey.Refresh()
+assert points(jrow.Icon) == [("RIGHT", "RIGHT", -(96 + 7), 0)], points(jrow.Icon)
+# (Polestar refreshes it every second for its countdown: with the same words, nothing is touched)
+jrow.Icon.ClearAllPoints(jrow.Icon)
+journey.Refresh()
+assert points(jrow.Icon) == [], "the row was dressed again though nothing changed"
+g.PolestarWritesJourney = lambda: jrow.Text.SetText(jrow.Text, "Walk to the quay")
+journey.Refresh()
+assert points(jrow.Icon) == [("RIGHT", "RIGHT", -(96 + 7), 0)], points(jrow.Icon)
+# (the x of a way to a point of your own: it goes to the edge, and the arrow, which Polestar hangs on it, with it)
+jhead.Close.Show(jhead.Close)
+jhead.Icon.ClearAllPoints(jhead.Icon)
+jhead.Icon.SetPoint(jhead.Icon, "RIGHT", jhead.Close, "LEFT", -2, 0)
+hooks.guideLayout(parts, 310, 120)
+assert points(jhead.Close) == [("RIGHT", "RIGHT", -18, 0)] and points(jhead.Icon) == [("RIGHT", "LEFT", -2, 0)]
+jhead.Close.Hide(jhead.Close)
+jhead.Icon.ClearAllPoints(jhead.Icon)
+jhead.Icon.SetPoint(jhead.Icon, "RIGHT", jhead, "RIGHT", -14, 0)
+jhead.Icon.right = 296
+hooks.guideLayout(parts, 310, 120)
+assert points(jhead.Icon) == [("RIGHT", "RIGHT", -18, 0)]
+print("6b ok: the Journey: its heading's name before the time and the arrow at the edge, a row's time at the edge "
+      "with its text, glyph and number before it")
+
 # The layout leaves: as Polestar had it.
 layout.onLeave("kurokit", parts, True)
 assert points(a.Text) == [("TOPLEFT", "TOPLEFT", 26, -6)] and a.Text.justify == "LEFT"
@@ -559,6 +655,8 @@ assert list(window.clamp.values()) == [0, 0, 0, 0]
 assert pace.Text.justify == "LEFT" and points(pace.Rest) == [("TOPLEFT", "BOTTOMLEFT", 0, -3)]
 assert points(pace.Text) == [("LEFT", "RIGHT", 7, 0), ("RIGHT", "RIGHT", -12, 0)], points(pace.Text)
 assert fold.Text.justify == "LEFT" and points(fold.Icon) == [("CENTER", "TOPLEFT", 18, -12)]
+assert points(along.Label) == [("LEFT", "TOPLEFT", 12, -11)] and along.Label.justify == "LEFT"
+assert a1.Icon.shown and a1.Text.justify == "LEFT" and along.Rule.alpha == 1
 assert banner.Fill.alpha == 1 and banner.Text.justify == "LEFT"
 assert other.psPlain is None and other.Title.justify == "LEFT" and klass.Glow.alpha == 1
 other.Head.SetTextColor(other.Head, 0.5, 0.8, 1)
@@ -569,6 +667,13 @@ assert hrow.Dist.shown and hrow.Close.shown and hrow.Sub.text == "Step 39"
 assert toast.Close.shown and toast.Stripe.shown and points(toast.Title) == [("TOPLEFT", "TOPLEFT", 70, -30)]
 assert toast.Giver.justify == "LEFT" and toast.height == 158
 assert points(banner.Text) == [("TOPLEFT", "TOPLEFT", 33, -9)] and points(banner.Icon) == [("TOPLEFT", "TOPLEFT", 12, -10)]
+# (the Journey: every piece of a row back on what Polestar hung it on)
+assert points(jrow.Icon) == [("LEFT", "TOPLEFT", 37, -12)] and points(jrow.Text) == [("LEFT", "RIGHT", 9, 0)]
+assert points(jrow.Num) == [("LEFT", "TOPLEFT", 4, -12)] and points(jrow.Sub) == [("TOPLEFT", "BOTTOMLEFT", 0, -2)]
+assert points(jrow.Time) == [("RIGHT", "TOPRIGHT", -14, -12)] and jrow.Bar.alpha == 1
+assert jrow.Text.justify == "LEFT" and jrow.Sub.justify == "LEFT" and jdest.justify == "LEFT"
+assert points(jhead.Icon) == [("RIGHT", "RIGHT", -14, 0)] and points(jhead.Label) == [("LEFT", "LEFT", 14, 0)]
+assert points(jhead.Close) == [("RIGHT", "RIGHT", -8, 0)], points(jhead.Close)
 layout.onLeave("kurokit", None, True)
 assert not said(), said()
 print("7 ok: leaving puts the anchors, the glyphs, the tick boxes and the alignment back")

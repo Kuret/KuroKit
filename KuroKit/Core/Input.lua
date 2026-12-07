@@ -26,6 +26,13 @@ local lastPadUse = -10
 local callbacks = {}
 
 function ns.PadActive() return pad end
+-- The controller is switched on in the game at all (whatever you play with right now).
+function ns.PadEnabled() return GetCVar("GamePadEnable") == "1" end
+-- The game's own gamepad interface is on (its menus, map and bags steered by the controller, its bindings):
+-- what steers a window there is Blizzard's, and ours stays out of its way.
+function ns.PadInterface()
+    return InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() and true or false
+end
 function ns.InputModeReason() return reason end
 function ns.OnInputMode(fn) callbacks[#callbacks + 1] = fn end
 
@@ -68,6 +75,9 @@ local function StickHeld()
     end
     return false
 end
+
+-- For a frame of ours that took a stick or a button itself (the key watcher may not have seen it).
+function ns.PadSeen(why) PadUsed(why or "controller") end
 
 local function MouseUse(why)
     if GetTime() - lastPadUse < PAD_SETTLE then return end

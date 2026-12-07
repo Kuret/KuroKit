@@ -1,5 +1,5 @@
 -- Zephras Isle for the Terrain Map, made by tools/make_map_isle.py from the game's own files (game version
--- 1.60.1.71139): run that again, don't edit this. The isle is a world of its own with no place on the world's map;
+-- 1.60.1.71309): run that again, don't edit this. The isle is a world of its own with no place on the world's map;
 -- the Terrain Map gives it one and draws it as it does a continent.
 --   ns.MapIsle: its world, its maps (the first hangs under the world's map), and where its middle goes on
 --     the world's map (across, down: 0..1)

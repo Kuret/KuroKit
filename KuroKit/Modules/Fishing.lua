@@ -89,6 +89,9 @@ end
 local function ApplyFishingMode()
     if InCombatLockdown() then return end
     if restoreTimer then restoreTimer:Cancel(); restoreTimer = nil end
+    -- (the Interact key's soft targeting, lent for the session by the Graphics module: given back first, so
+    -- that what is kept and put back here is the game's own)
+    if ns.InteractHold then ns.InteractHold(true) end
     local db = M.db
     if not db.savedCVars then
         local saved = {}
@@ -108,6 +111,7 @@ local function RestoreSettings()
         if GetCVar(cvar) ~= nil and GetCVar(cvar) ~= value then SetCVar(cvar, value) end
     end
     M.db.savedCVars = nil
+    if ns.InteractHold then ns.InteractHold(false) end
 end
 
 local function RestoreSoon()

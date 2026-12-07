@@ -26,7 +26,8 @@
 -- its shipyard. A mark shows from the zoom at which there
 -- is room for its kind (ships and docks always, doors from a continent's
 -- view, flight masters a little closer). Marks only take the pointer's
--- hovering, for their tooltip: clicks and drags go through to the map.
+-- hovering, for their tooltip: clicks and drags go through to the map. A
+-- door takes a click too: its dungeon's card (Modules/DungeonCard.lua).
 --
 -- Polestar draws flight masters, dungeon doors and docks on the map too
 -- (three settings of its own, off unless picked): while this module is on
@@ -158,6 +159,9 @@ local function Tooltip(mark)
                 or ("%s, levels %d-%d"):format(kind, mark.low, mark.high)
         end
         GameTooltip:AddLine(kind, 1, 0.82, 0)
+        if ns.DungeonCardReady and ns.DungeonCardReady() then
+            GameTooltip:AddLine("Click: bosses, loot and tactics", 0.6, 0.6, 0.6)
+        end
     else
         local route, t = mark.route, RoundTime(mark.route, Now())
         if mark.kind == "dock" then
@@ -227,6 +231,13 @@ local function NewFrame(parent, mark)
         if hovered == mark then hovered = nil end
         GameTooltip:Hide()
     end)
+    -- (a door: its dungeon's card, when that is on)
+    if mark.kind == "door" and ns.DungeonCardOpen then
+        if frame.SetMouseClickEnabled then frame:SetMouseClickEnabled(true) end
+        frame:SetScript("OnMouseUp", function(_, button)
+            if button == "LeftButton" then ns.safecall(ns.DungeonCardOpen, mark.name) end
+        end)
+    end
     frame:Hide()
     return frame
 end

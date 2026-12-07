@@ -132,6 +132,7 @@ local changed = setmetatable({}, { __mode = "k" }) -- a frame of Polestar's -> w
 local cards = setmetatable({}, { __mode = "k" })   -- a card of Polestar's that isn't a part of the window: seen
 local bars = setmetatable({}, { __mode = "k" })    -- a heading's text -> the frame its bar is on, and the bar
 local hereHooked = false -- Polestar's own laying out of "While you're here" is followed
+local journeyHooked = false -- and its own writing of the Journey's rows
 local toastHooked = false -- and its placing of the pop-up card
 
 -- Whether a part of Polestar's is a region that can be shown and hidden, and is shown.
@@ -619,9 +620,11 @@ local function Extras(parts, edge)
             local own = Own(line)
             if not own.tick then own.tick = { tick:GetPoint(1) } end
             text:SetJustifyH("RIGHT")
-            local wide = math.min(text:GetStringWidth() or 0, text:GetWidth() or 0)
+            -- (before the first line of the words, where they wrap: as wide as their widest line, half a line
+            -- down from their top)
+            local _, size = text:GetFont()
             tick:ClearAllPoints()
-            tick:SetPoint("RIGHT", text, "RIGHT", -(wide + 6), 0)
+            tick:SetPoint("RIGHT", text, "TOPRIGHT", -(Wide(text) + 6), -((size or 12) / 2 + 1))
         end
     end
 end
@@ -668,6 +671,10 @@ local function Headed(words, frame, hold, title)
     end
     if not (ns.TrackerZoneBar and frame.GetWidth) then return end
     at.holder:ClearAllPoints()
+    -- (under the heading's text, as the main heading's bar is: the frame the text is on draws over it)
+    if at.holder.SetFrameLevel and frame.GetFrameLevel then
+        at.holder:SetFrameLevel(math.max(0, (frame:GetFrameLevel() or 1) - 1))
+    end
     at.holder:SetPoint("TOPLEFT", words, "TOPLEFT", 0, 0)
     at.holder:SetPoint("BOTTOMRIGHT", words, "BOTTOMRIGHT", 0, 0)
     at.holder:Show()
@@ -753,6 +760,144 @@ local function Here(parts, edge)
                 end
             end)
         end
+    end
+end
+
+-- The Journey (Polestar's list of the way there, under the step: a heading with the whole time and distance and
+-- an arrow at its right; "To ..."; rows of a number, a glyph, a text, and a time at the right): the arrow to the
+-- edge with the time and distance before it and the name before those; "To ..." to the edge; a row's time at
+-- the edge, its text right-aligned up to the time, its glyph and number just before the text; the bar at the
+-- far left of the step being walked gone (that step is always the first). Polestar anchors a row's pieces
+-- once, when it makes the row: where they were is kept, for leaving. It writes the rows anew by itself (a leg
+-- done, a new route): the glyphs are put before the new words then.
+local function Journey(parts, edge)
+    local theme, polestar = Theme()
+    local panel = polestar and type(polestar.UI) == "table" and polestar.UI.JourneyPanel
+    if type(panel) ~= "table" or type(panel.rows) ~= "table" then return end
+    if not journeyHooked and theme and theme.GuideParts and type(panel.Refresh) == "function" then
+        journeyHooked = true
+        local again = Guarded("the journey", Journey)
+        hooksecurefunc(panel, "Refresh", function()
+            local live = theme.GuideParts()
+            local window = type(live) == "table" and live.window
+            local at = type(panel.frame) == "table" and changed[panel.frame]
+            -- (only while the layout dresses that window; and Polestar refreshes the panel every second, for its
+            -- countdown: only when what a row says, or the x in the heading, changed)
+            if not (at and at.journey and window and changed[window]) then return end
+            local now = { Showing(panel.head and panel.head.Close) and "x" or "" }
+            for _, row in ipairs(panel.rows) do
+                local words = Showing(row) and type(row.Text) == "table" and row.Text.GetText and row.Text:GetText()
+                now[#now + 1] = words or ""
+            end
+            local said = table.concat(now, " | ")
+            if said == at.said then return end
+            at.said = said
+            again(live, changed[window].edge)
+        end)
+    end
+    local frame, head = panel.frame, panel.head
+    if type(frame) ~= "table" or type(head) ~= "table" or not (edge and Showing(frame)) then return end
+    -- (the live window's: a copy of the window, as the settings show one, has a panel of its own)
+    if type(parts) ~= "table" or not frame.GetParent or frame:GetParent() ~= parts.body then return end
+    local own = Own(frame)
+    own.journey = true
+    own.closeAt, own.arrowAt = own.closeAt or {}, own.arrowAt or {}
+    -- (the x that stands at the very right while the way leads to a point of your own: the arrow hangs on it)
+    if Showing(head.Close) then
+        ToEdge(head.Close, edge, own.closeAt)
+    elseif type(head.Icon) == "table" and head.Icon.GetNumPoints then
+        ToEdge(head.Icon, edge, own.arrowAt)
+    end
+    local label, whole = head.Label, head.Time
+    if type(label) == "table" and label.ClearAllPoints and type(whole) == "table" then
+        own.label = own.label or Points(label)
+        Headed(label, head, true, true)
+        label:ClearAllPoints()
+        label:SetPoint("RIGHT", whole, "LEFT", -10, 0)
+    end
+    for _, key in ipairs({ "dest", "more" }) do
+        local line = panel[key]
+        if type(line) == "table" and line.SetJustifyH and line.GetNumPoints and Showing(line) then
+            line:SetJustifyH("RIGHT")
+            ToEdge(line, edge)
+        end
+    end
+    for _, row in ipairs(panel.rows) do
+        local text, time, glyph, number, sub = row.Text, row.Time, row.Icon, row.Num, row.Sub
+        if Showing(row) and type(text) == "table" and text.ClearAllPoints and type(time) == "table"
+            and time.GetNumPoints then
+            local mine = Own(row)
+            if not mine.journey then
+                mine.journey = { text = Points(text), time = {} }
+                for name, piece in pairs({ glyph = glyph, number = number, sub = sub }) do
+                    if type(piece) == "table" and piece.ClearAllPoints then mine.journey[name] = Points(piece) end
+                end
+            end
+            local kept = mine.journey
+            ToEdge(time, edge, kept.time)
+            text:ClearAllPoints()
+            text:SetPoint("RIGHT", time, "LEFT", -8, 0)
+            text:SetJustifyH("RIGHT")
+            if kept.glyph then
+                glyph:ClearAllPoints()
+                glyph:SetPoint("RIGHT", text, "RIGHT", -(Wide(text) + 7), 0)
+                if kept.number then
+                    number:ClearAllPoints()
+                    number:SetPoint("RIGHT", glyph, "LEFT", -6, 0)
+                end
+            end
+            if kept.sub then
+                sub:ClearAllPoints()
+                sub:SetPoint("TOPRIGHT", text, "BOTTOMRIGHT", (time:GetWidth() or 0) + 8, -2)
+                sub:SetJustifyH("RIGHT")
+            end
+            Fade(row.Bar, 0)
+        end
+    end
+end
+
+-- "Along the way" (a heading over rows of a glyph and a text, which Polestar lays out at the window's layout and
+-- writes anew at every render): the heading as a section's, at the edge, just over the first row; the rows as
+-- "- ..." lines right-aligned to the edge, without their glyphs; its rule gone. Rows: Polestar's own list of
+-- them where it hands that over (along.Rows), else the frame's children that are rows.
+local function AlongRows(along)
+    local rows = {}
+    local list = type(along.Rows) == "table" and along.Rows or { along:GetChildren() }
+    for _, row in ipairs(list) do
+        if type(row) == "table" and type(row.Text) == "table" and type(row.Icon) == "table" and row.Text.SetJustifyH
+            and Showing(row) then
+            rows[#rows + 1] = row
+        end
+    end
+    table.sort(rows, function(a, b) return (a:GetTop() or 0) > (b:GetTop() or 0) end)
+    return rows
+end
+
+local function Along(parts, edge)
+    local along = type(parts) == "table" and parts.along
+    if type(along) ~= "table" or not along.GetChildren or not (edge and Showing(along)) then return end
+    local own = Own(along)
+    own.along = true
+    Fade(along.Rule, 0)
+    local rows = AlongRows(along)
+    for _, row in ipairs(rows) do
+        local words = row.Text
+        Own(row).along = true
+        words:SetJustifyH("RIGHT")
+        local said = words:GetText()
+        if type(said) == "string" and said ~= "" and said:sub(1, 2) ~= "- " then words:SetText("- " .. said) end
+        if Showing(row.Icon) then row.Icon:Hide() end
+        ToEdge(words, edge)
+    end
+    -- (the heading as far over the first row's words as the tracker's lines are under a zone's, ending where
+    -- they end: at the edge)
+    local label, first = along.Label, rows[1]
+    if type(label) == "table" and label.ClearAllPoints and first then
+        own.label = own.label or Points(label)
+        label:SetJustifyH("RIGHT")
+        label:ClearAllPoints()
+        label:SetPoint("BOTTOMRIGHT", first.Text, "TOPRIGHT", 0, HERE_GAP)
+        Headed(label, along, true)
     end
 end
 
@@ -1117,6 +1262,8 @@ local GuardedHeading, GuardedRows = Guarded("the heading", Heading), Guarded("th
 local GuardedTip, GuardedExtras = Guarded("the tip", Tip), Guarded("the lines round the goals", Extras)
 local GuardedControls, GuardedNotice = Guarded("the controls", Controls), Guarded("a notice", Notice)
 local GuardedHere = Guarded("While you're here", Here)
+local GuardedJourney = Guarded("the journey", Journey)
+local GuardedAlong = Guarded("Along the way", Along)
 local GuardedOther, GuardedClass = Guarded("the other guide's card", OtherTab), Guarded("the class card", ClassCard)
 local GuardedToast = Guarded("the pop-up card", Toast)
 
@@ -1180,6 +1327,8 @@ local HOOKS = {
         GuardedExtras(parts, edge)
         GuardedNotice(parts, edge)
         GuardedHere(parts, edge)
+        GuardedJourney(parts, edge)
+        GuardedAlong(parts, edge)
         GuardedControls(parts, edge)
         DressToast(parts)
         GuardedQuest(parts)
@@ -1187,6 +1336,7 @@ local HOOKS = {
     end,
     guideRender = function(_, parts)
         GuardedHeading(parts, EdgeOf(parts))
+        GuardedAlong(parts, EdgeOf(parts))
         GuardedControls(parts, EdgeOf(parts))
     end,
     -- (nothing is answered: Polestar stacks the card itself)
@@ -1382,6 +1532,55 @@ local function Back(_, parts)
             if type(here[key]) == "table" and here[key].SetAlpha then here[key]:SetAlpha(1) end
         end
         changed[here] = nil
+    end
+    local _, polestar = Theme()
+    local panel = polestar and type(polestar.UI) == "table" and polestar.UI.JourneyPanel
+    local journey = type(panel) == "table" and panel.frame
+    own = type(journey) == "table" and changed[journey]
+    if own and own.journey then
+        local head = panel.head
+        if type(head) == "table" then
+            if own.label and head.Label then Restore(head.Label, own.label) end
+            if head.Close then Home(head.Close, own.closeAt) end
+            -- (the arrow: where Polestar had it by the heading's end; beside the x it was never moved)
+            if head.Icon and not Showing(head.Close) then Home(head.Icon, own.arrowAt) end
+        end
+        Justify(panel.dest, "LEFT")
+        Justify(panel.more, "LEFT")
+        for _, row in ipairs(type(panel.rows) == "table" and panel.rows or {}) do
+            local kept = changed[row] and changed[row].journey
+            if kept then
+                -- (in the order they hang on each other: the glyph on the row, the text on the glyph)
+                Restore(row.Icon, kept.glyph)
+                Restore(row.Text, kept.text)
+                Restore(row.Num, kept.number)
+                Restore(row.Sub, kept.sub)
+                Home(row.Time, kept.time)
+                Justify(row.Text, "LEFT")
+                Justify(row.Sub, "LEFT")
+                Fade(row.Bar, 1)
+                changed[row] = nil
+            end
+        end
+        changed[journey] = nil
+    end
+    local along = parts.along
+    own = type(along) == "table" and changed[along]
+    if own and own.along then
+        Fade(along.Rule, 1)
+        if own.label and along.Label then
+            Restore(along.Label, own.label)
+            Justify(along.Label, "LEFT")
+        end
+        for _, row in ipairs(along.GetChildren and { along:GetChildren() } or {}) do
+            local mine = changed[row]
+            if mine and mine.along then
+                Justify(row.Text, "LEFT")
+                if type(row.Icon) == "table" and row.Icon.Show then row.Icon:Show() end
+                changed[row] = nil
+            end
+        end
+        changed[along] = nil
     end
     local body = parts.body
     own = body and changed[body]

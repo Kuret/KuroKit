@@ -1,0 +1,399 @@
+{
+  "kroldok-stronghold": [
+    {
+      "boss": "Slavecrusher Grox",
+      "world": [
+        -7575.5,
+        -3817.5
+      ],
+      "source": "Wowhead's WoW Forever page of npc 258966 (its spawn on Eastern Kingdoms at 56.3, 64.1)"
+    },
+    {
+      "boss": "Twilight Commander Zarmok",
+      "world": [
+        -7458.2,
+        -4028.7
+      ],
+      "source": "Wowhead's WoW Forever page of npc 258972 (its spawn on Eastern Kingdoms at 56.9, 63.6)"
+    },
+    {
+      "boss": "Nar'gurk",
+      "world": [
+        -7293.9,
+        -4028.7
+      ],
+      "source": "Wowhead's WoW Forever page of npc 258964 (its spawn on Eastern Kingdoms at 56.9, 62.9)"
+    },
+    {
+      "boss": "Kroog",
+      "world": [
+        -7082.7,
+        -4239.9
+      ],
+      "source": "Wowhead's WoW Forever page of npc 262716 (its spawn on Eastern Kingdoms at 57.5, 62.0)"
+    }
+  ],
+  "ragefire-chasm": [
+    {
+      "boss": "Oggleflint",
+      "world": [
+        -147.5,
+        38.7,
+        -38.8
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3890129"
+    },
+    {
+      "boss": "Taragaman the Hungerer",
+      "world": [
+        -244.7,
+        150.1,
+        -18.7
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3890132"
+    },
+    {
+      "boss": "Jergosh the Invoker",
+      "world": [
+        -376.8,
+        209.2,
+        -21.8
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3890130"
+    },
+    {
+      "boss": "Bazzalan",
+      "world": [
+        -384.9,
+        146.0,
+        7.8
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3890131"
+    }
+  ],
+  "deadmines": [
+    {
+      "boss": "Miner Johnson",
+      "world": [
+        -153.1,
+        -532.1,
+        49.7
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3600096"
+    },
+    {
+      "boss": "Defias Watchman",
+      "world": [
+        -183.9,
+        -449.8,
+        54.7
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3600080"
+    },
+    {
+      "boss": "Sneed's Shredder",
+      "world": [
+        -309.3,
+        -508.9,
+        57.3
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3600073"
+    }
+  ],
+  "stormwind-stockade": [
+    {
+      "boss": "Kam Deepfury",
+      "world": [
+        142.6,
+        -71.9,
+        -34.9
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3400002"
+    },
+    {
+      "boss": "Hamhock",
+      "world": [
+        105.5,
+        -105.8,
+        -35.1
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3400092"
+    },
+    {
+      "boss": "Bazil Thredd",
+      "world": [
+        92.0,
+        -134.4,
+        -33.9
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3400091"
+    }
+  ],
+  "razorfen-kraul": [
+    {
+      "boss": "Razorfen Spearhide",
+      "world": [
+        2206.0,
+        1644.8,
+        85.9
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 4700028"
+    },
+    {
+      "boss": "Blind Hunter",
+      "world": [
+        2200.8,
+        1978.2,
+        56.7
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 4700005"
+    },
+    {
+      "boss": "Earthcaller Halmgar",
+      "world": [
+        2118.6,
+        1695.3,
+        80.3
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 4700186"
+    }
+  ],
+  "scarlet-monastery": [
+    {
+      "boss": "Interrogator Vishas",
+      "world": [
+        1786.5,
+        1124.4,
+        7.6
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1890010"
+    },
+    {
+      "boss": "Bloodmage Thalnos",
+      "world": [
+        1820.3,
+        1416.7,
+        -7.9
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1890315"
+    },
+    {
+      "boss": "Houndmaster Loksey",
+      "world": [
+        119.9,
+        -260.9,
+        18.6
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1890005"
+    },
+    {
+      "boss": "Arcanist Doan",
+      "world": [
+        148.3,
+        -428.7,
+        18.5
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1890335"
+    },
+    {
+      "boss": "Herod",
+      "world": [
+        1965.1,
+        -431.6,
+        6.3
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1890006"
+    },
+    {
+      "boss": "High Inquisitor Fairbanks",
+      "world": [
+        1158.9,
+        1354.3,
+        30.4
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1890314"
+    },
+    {
+      "boss": "High Inquisitor Whitemane",
+      "world": [
+        1202.1,
+        1399.1,
+        29.1
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1890008"
+    },
+    {
+      "boss": "Scarlet Commander Mograine",
+      "world": [
+        1153.9,
+        1398.4,
+        32.6
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1890007"
+    }
+  ],
+  "razorfen-downs": [
+    {
+      "boss": "Ragglesnout",
+      "world": [
+        2364.8,
+        904.5,
+        28.8
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1290255"
+    }
+  ],
+  "zulfarrak": [
+    {
+      "boss": "Zerillis",
+      "world": [
+        1707.9,
+        881.4,
+        12.0
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 2090296"
+    },
+    {
+      "boss": "Sandfury Executioner",
+      "world": [
+        1886.8,
+        1289.9,
+        46.0
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 2090251"
+    }
+  ],
+  "sunken-temple": [
+    {
+      "boss": "Hazzas",
+      "world": [
+        -649.7,
+        131.6,
+        -90.8
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1090012"
+    },
+    {
+      "boss": "Morphaz",
+      "world": [
+        -646.5,
+        122.1,
+        -90.8
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1090011"
+    },
+    {
+      "boss": "Spawn of Hakkar",
+      "world": [
+        -467.6,
+        -2.2,
+        -148.8
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1090001"
+    },
+    {
+      "boss": "Ogom the Wretched",
+      "world": [
+        -422.4,
+        -90.3,
+        -88.1
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 1090004"
+    }
+  ],
+  "stratholme": [
+    {
+      "boss": "Stonespine",
+      "world": [
+        3841.9,
+        -3615.0,
+        145.1
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3290457"
+    },
+    {
+      "boss": "Stratholme Courier",
+      "world": [
+        3475.5,
+        -3293.3,
+        132.1
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3290467"
+    },
+    {
+      "boss": "Balzaphon",
+      "world": [
+        3733.3,
+        -3480.1,
+        131.0
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3290598"
+    }
+  ],
+  "zulgurub": [
+    {
+      "boss": "High Priestess Jeklik",
+      "world": [
+        -12291.9,
+        -1380.1,
+        144.9
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3090595"
+    },
+    {
+      "boss": "High Priest Venoxis",
+      "world": [
+        -12029.8,
+        -1707.9,
+        39.4
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3090592"
+    },
+    {
+      "boss": "High Priestess Mar'li",
+      "world": [
+        -12326.5,
+        -1577.1,
+        133.6
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3090594"
+    },
+    {
+      "boss": "Bloodlord Mandokir",
+      "world": [
+        -12167.8,
+        -1927.2,
+        153.7
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3090529"
+    },
+    {
+      "boss": "High Priest Thekal",
+      "world": [
+        -11700.8,
+        -1998.9,
+        62.4
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3090593"
+    },
+    {
+      "boss": "Jin'do the Hexxer",
+      "world": [
+        -11515.8,
+        -1275.5,
+        79.7
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3090528"
+    },
+    {
+      "boss": "Hakkar",
+      "world": [
+        -11787.4,
+        -1649.3,
+        54.1
+      ],
+      "source": "cmangos classic-db (GPL-3.0), creature spawn 3090716"
+    }
+  ],
+  "_": "Bosses' spots the journals don't give. Spots from cmangos classic-db (GPL-3.0; only the positions were taken, from its dump read as text, kept away from the game) are kept only for dungeons where they agreed with the journals' marks or were checked on the map pictures (2026-12-07); dropped for multi-floor dungeons where they landed on the wrong floor."
+}

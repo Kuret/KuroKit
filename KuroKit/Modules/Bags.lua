@@ -21,6 +21,9 @@
 --     out), the free slots and your money
 --   * equipment has its item level in a corner, junk is grey, and Polestar's
 --     marks show on the items
+--   * with Auction Prices on, what is better auctioned than sold to a vendor
+--     has the letters AH in its bottom left corner (not the one profession
+--     tool or piece of camp gear you'd keep)
 --   * with Movable Windows on, both move and scale like the other windows
 --
 -- How: a button from Blizzard's own template (ContainerFrameItemButton-
@@ -103,7 +106,9 @@ end
 local WEAPON, ARMOR = Enum.ItemClass and Enum.ItemClass.Weapon, Enum.ItemClass and Enum.ItemClass.Armor
 local GEAR = { [RANK.Weapon] = true, [RANK.Armor] = true, [RANK.BoundWeapon] = true, [RANK.BoundArmor] = true }
 -- The owner's own two groups. Profession: items whose (English) name holds one of these.
-local PROFESSION = { "runed copper rod", "flint and tinder", "fishing pole", "skinning knife" }
+local PROFESSION = { "runed copper rod", "runed silver rod", "runed golden rod", "runed truesilver rod",
+    "runed arcanite rod", "flint and tinder", "fishing pole", "skinning knife", "mining pick", "blacksmith hammer",
+    "arclight spanner", "gyromatic micro-adjustor", "philosopher's stone", "salt shaker" }
 -- Camping: WoW Forever's camp, by the items' exact (English) names as the game's item table has them (build
 -- 1.60.1.71139). Exact, because many are everyday words ("Anvil", "Loom", "Repair Bot") that other items'
 -- names hold. What is placed at a camp, what powers one of those, the sleeping bag and the camper's lure;
@@ -143,6 +148,7 @@ local lastBag = 4       -- the last bag Blizzard's bag frames count
 local lastHeld = 4      -- the last bag there is (a crafting bag comes after those)
 local keyring           -- the keyring's bag ID while this client has one, else nil
 local levels = {}       -- button -> its item level text
+local auctions = {}     -- button -> its "AH"
 local details = {}      -- what a painter is handed with a button: { bag, slot, info, itemLink }
 local pending = false   -- a look at Blizzard's bags is due
 local syncing = false   -- we are the one opening or closing them
@@ -293,6 +299,18 @@ local function Paint(entry)
     elseif levels[button] then
         levels[button]:Hide()
     end
+    -- What is better auctioned than sold to a vendor (Auction Prices knows): the letters AH.
+    local auction = info and entry.id and not info.isBound and ns.AuctionBetter
+        and ns.AuctionBetter(entry.id, info.itemName, entry.total or info.stackCount, info.hyperlink)
+    local mark = auctions[button]
+    if auction and not mark then
+        mark = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        mark:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 2, 2)
+        mark:SetText("AH")
+        mark:SetTextColor(0.25, 0.9, 0.25)
+        auctions[button] = mark
+    end
+    if mark then mark:SetShown(auction and true or false) end
     -- Polestar's marks (an empty slot too: it takes its marks off).
     if next(painters) then
         details.bag, details.slot, details.info, details.itemLink = bag, slot, info, info and info.hyperlink
@@ -305,6 +323,13 @@ local function Named(name, list)
         if name:find(part, 1, true) then return true end
     end
     return false
+end
+
+-- For Auction Prices: whether a thing is one you'd keep one of whatever it would fetch: a profession's tool or
+-- a piece of camp gear (not the blueprints and the seeds).
+function ns.KeepItem(name)
+    name = type(name) == "string" and name:lower() or ""
+    return Named(name, PROFESSION) or CAMPING[name] == true
 end
 
 -- The group an item goes in.
@@ -523,6 +548,7 @@ local function Stale()
     if bags then bags.dirty = true end
     if bank then bank.dirty = true end
 end
+ns.BagsStale = Stale
 
 ---------------------------------------------------------------------------
 -- The windows

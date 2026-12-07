@@ -1,5 +1,5 @@
 -- The Terrain Map's marks, made by tools/make_map_marks.py from the game's own tables (game version
--- 1.60.1.71139): run that again, don't edit this. Places are a continent and its yards (x north, y west).
+-- 1.60.1.71309): run that again, don't edit this. Places are a continent and its yards (x north, y west).
 --   ns.MapMarks.flights: the flight masters: { continent, x, y, name, whose ("A", "H", "N": both) }
 --   ns.MapMarks.doors: the ways into dungeons and raids: { continent, x, y, name, whether a raid, the
 --     levels it is run at: from, to (0: not known) }

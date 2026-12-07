@@ -4,7 +4,10 @@
 --     other windows' edges when close, else to an 8 px grid)
 --   * mouse wheel over the title bar: scale (50-200%)
 --   * right-click on the title bar: scale back to 100%
---   * positions and scales are remembered (account-wide);
+--   * the world map window (Map & Quest Log): a corner at its bottom right
+--     resizes its map as a window's corner does (drag; right-click: Blizzard's
+--     size again); not while it is maximized
+--   * positions, scales and the map's size are remembered (account-wide);
 --     /kk windows reset forgets them
 --
 -- How: each window in WINDOWS gets HookScript'ed mouse handlers (never
@@ -15,6 +18,11 @@
 -- SetPoint: Blizzard's panel manager places windows from its secure frame
 -- after they show, and that frame must never be touched). Windows the game
 -- protects aren't touched in combat (queued until it ends).
+-- The map's size: the size Blizzard gives its map part (the quest log beside
+-- it keeps its own width) is put back to ours after each of Blizzard's own
+-- size changes (post-hooks on its Minimize and SetQuestLogPanelShown, and when
+-- it shows), then Blizzard's own OnFrameSizeChanged fits the map to it. Out of
+-- combat only.
 -- Cost: nothing while no window is dragged; one OnUpdate while dragging.
 local _, ns = ...
 
@@ -22,7 +30,8 @@ local M = ns:NewModule("Windows", {
     title = "Movable Windows",
     group = "Interface",
     desc = "Drag Blizzard's windows by their empty space (they snap to edges), scroll on the title bar to scale, "
-        .. "right-click the title bar for 100%. Positions are remembered. /kk windows reset forgets them.",
+        .. "right-click the title bar for 100%. The world map's bottom-right corner resizes it. Positions are "
+        .. "remembered. /kk windows reset forgets them.",
 })
 
 -- Blizzard windows (those that don't exist on this client are skipped).
@@ -260,6 +269,115 @@ local function Scan()
     end
 end
 
+---------------------------------------------------------------------------
+-- The world map's size, by its bottom-right corner
+---------------------------------------------------------------------------
+local MAP_LEAST = { 480, 360 }   -- the map part's width and height, as the corner may make them
+local MAP_MOST = { 1800, 1200 }
+local GRIP, GRIP_FAINT = 20, 0.5
+local GRIP_REACH = 6      -- px past the art up and left that still takes the mouse
+local mapGrip
+
+-- The quest log's backgrounds reach its bottom however tall the window is (Blizzard sizes them to their art):
+-- the list's, and the quest details'. Plain anchors added once.
+local stretched
+local function StretchLog()
+    local log = QuestMapFrame
+    local quests = log and log.QuestsFrame
+    if stretched or not quests then return end
+    stretched = true
+    local scroll = quests.ScrollFrame
+    if scroll and scroll.Background then
+        scroll.Background:SetPoint("BOTTOMLEFT", scroll, "BOTTOMLEFT")
+    end
+    local details = quests.DetailsFrame
+    if details and details.Bg then
+        details.Bg:SetPoint("BOTTOMRIGHT", quests, "BOTTOMRIGHT")
+    end
+end
+
+-- The map window at the map size kept (nil: Blizzard's), its quest log beside it where it shows.
+local function MapSize()
+    local map = WorldMapFrame
+    if not (map and map.minimizedWidth) or InCombatLockdown() then return end
+    if map.IsMaximized and map:IsMaximized() then
+        if mapGrip then mapGrip:Hide() end
+        return
+    end
+    if mapGrip then mapGrip:Show() end
+    StretchLog()
+    local kept = M.db.mapSize
+    local w = kept and kept[1] or map.minimizedWidth
+    local h = kept and kept[2] or map.minimizedHeight
+    local log = map.QuestLog and map.QuestLog:IsShown() and (map.questLogWidth or 0) or 0
+    if math.abs(map:GetWidth() - (w + log)) < 0.5 and math.abs(map:GetHeight() - h) < 0.5 then return end
+    map:SetSize(w + log, h)
+    if map.OnFrameSizeChanged then map:OnFrameSizeChanged() end
+end
+
+local function MapGrip()
+    local map = WorldMapFrame
+    if mapGrip or not (map and map.minimizedWidth) then return end
+    -- (on the window's border, which lies over the map in a higher strata and takes the mouse there)
+    local border = map.BorderFrame or map
+    mapGrip = CreateFrame("Button", nil, border)
+    mapGrip:SetSize(GRIP, GRIP)
+    mapGrip:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", -2, 2)
+    mapGrip:SetHitRectInsets(-GRIP_REACH, -2, -GRIP_REACH, -2)
+    mapGrip:SetFrameStrata(border:GetFrameStrata())
+    mapGrip:SetFrameLevel(border:GetFrameLevel() + 100)
+    mapGrip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    mapGrip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    mapGrip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    mapGrip:SetAlpha(GRIP_FAINT)
+    mapGrip:RegisterForClicks("RightButtonUp")
+    mapGrip:SetScript("OnClick", function()
+        M.db.mapSize = nil
+        MapSize()
+    end)
+    mapGrip:SetScript("OnEnter", function(self)
+        self:SetAlpha(1)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Resize the map", 1, 1, 1)
+        GameTooltip:AddLine("Drag: larger or smaller", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Right-click: Blizzard's size again", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    mapGrip:SetScript("OnLeave", function(self)
+        if not self.drag then self:SetAlpha(GRIP_FAINT) end
+        GameTooltip:Hide()
+    end)
+    mapGrip:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" or InCombatLockdown() then return end
+        local x, y = GetCursorPosition()
+        local log = map.QuestLog and map.QuestLog:IsShown() and (map.questLogWidth or 0) or 0
+        self.drag = { x, y, map:GetWidth() - log, map:GetHeight(), map:GetEffectiveScale() }
+    end)
+    mapGrip:SetScript("OnMouseUp", function(self)
+        local d = self.drag
+        if not d then return end
+        self.drag = nil
+        if not self:IsMouseOver() then self:SetAlpha(GRIP_FAINT) end
+        local log = map.QuestLog and map.QuestLog:IsShown() and (map.questLogWidth or 0) or 0
+        M.db.mapSize = { math.floor(map:GetWidth() - log + 0.5), math.floor(map:GetHeight() + 0.5) }
+    end)
+    -- (right and down make it larger; the window's top-left corner stays)
+    mapGrip:SetScript("OnUpdate", function(self)
+        local d = self.drag
+        if not d or InCombatLockdown() then return end
+        local x, y = GetCursorPosition()
+        local w = math.max(MAP_LEAST[1], math.min(MAP_MOST[1], d[3] + (x - d[1]) / d[5]))
+        local h = math.max(MAP_LEAST[2], math.min(MAP_MOST[2], d[4] + (d[2] - y) / d[5]))
+        M.db.mapSize = { w, h }
+        MapSize()
+    end)
+    hooksecurefunc(map, "Minimize", MapSize)
+    if map.Maximize then hooksecurefunc(map, "Maximize", MapSize) end
+    if map.SetQuestLogPanelShown then hooksecurefunc(map, "SetQuestLogPanelShown", MapSize) end
+    map:HookScript("OnShow", function() RunNextFrame(MapSize) end)
+    if map:IsShown() then MapSize() end
+end
+
 function M:OnSlash(args)
     local cmd, name = (args or ""):match("^(%S*)%s*(%S*)")
     if cmd:lower() ~= "reset" then
@@ -269,10 +387,12 @@ function M:OnSlash(args)
     M.db.windows = M.db.windows or {}
     if name ~= "" then
         M.db.windows[name] = nil
+        if name == "WorldMapFrame" then M.db.mapSize = nil end
         ns:Print(name .. ": position forgotten; /reload to see Blizzard's default")
     else
         wipe(M.db.windows)
-        ns:Print("all window positions forgotten; /reload to see Blizzard's defaults")
+        M.db.mapSize = nil
+        ns:Print("all window positions and the map's size forgotten; /reload to see Blizzard's defaults")
     end
 end
 
@@ -280,4 +400,7 @@ function M:OnEnable()
     Scan()
     ns.ScanWindows = Scan -- (for a window of our own made after this)
     ns:On("ADDON_LOADED", Scan) -- windows of load-on-demand addons
+    ns.safecall(MapGrip)
+    ns:On("ADDON_LOADED", function(_, name) if name == "Blizzard_WorldMap" then ns.safecall(MapGrip) end end)
+    ns:On("PLAYER_REGEN_ENABLED", function() if WorldMapFrame and WorldMapFrame:IsShown() then MapSize() end end)
 end

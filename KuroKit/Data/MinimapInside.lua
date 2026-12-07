@@ -7,7 +7,7 @@
 -- A picture is drawn as a square of that side about its middle, turned, with texture coordinates 0..u and
 -- v..1 (past the picture there is nothing).
 --
--- The table is taken from the OpenMap addon (v0.8.16, its table for game build 1.60.1.70245),
+-- The table is taken from the OpenMap addon (v0.8.17, its table for game build 1.60.1.70245),
 -- https://github.com/openmap-world/openmap, which is under this licence:
 --
 -- MIT License

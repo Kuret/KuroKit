@@ -4,3 +4,6 @@ dist/
 
 # Local working notes (inventory of other addons, includes personal setup details)
 docs/
+
+# Downloaded tables (tools/make_dungeon_maps.py)
+tools/.cache/

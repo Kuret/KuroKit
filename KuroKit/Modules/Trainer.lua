@@ -155,6 +155,13 @@ local function Put(i, y, heading, entry, red, names)
     line.right:SetTextColor(1, red and 0.25 or 1, red and 0.25 or 1)
     line.left:Show()
     line.right:Show()
+    -- (heading and count with cost too wide for one line, as with a long cost in gold, silver and copper: the
+    -- count and cost on a line of their own under the heading)
+    if (line.left:GetStringWidth() or 0) + (line.right:GetStringWidth() or 0) + 10 > WIDTH - PAD * 2 then
+        y = y + LINE + 1
+        line.right:ClearAllPoints()
+        line.right:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -y - 1)
+    end
     y = y + LINE + 2
     if names and names ~= "" then
         line.sub:ClearAllPoints()

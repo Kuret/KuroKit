@@ -30,6 +30,23 @@ local FOOTER_H = 36        -- reload bar
 local PAD = 20             -- left padding of rows
 local SECTION_GAP = 20
 
+-- Whose work KuroKit leans on: shown on hover of "Credits" beside the version, and by /kk credits (Core/Slash.lua).
+ns.credits = {
+    { "Polestar", "github.com/fitzforge/polestar",
+        "The leveling guide addon. Its dungeons, bosses, loot and quests are behind the Dungeon Card, Zone"
+        .. " Progress, the guide waypoint and the quest marks on nameplates, bags and auctions. KuroKit calls"
+        .. " Polestar's public API and ships none of its code: install Polestar itself to get these." },
+    { "Santiago Reyes", "sreyesmaps.com",
+        "The maps of Forever's own dungeons, from his Atlas de Azeroth: Forever, used whole with his permission"
+        .. " for addons (Media/Dungeons/NOTICE.md)." },
+    { "Naowh Forever", "github.com/naowh-gaming/NaowhForever",
+        "Where the bosses stand in many dungeons (positions only)." },
+    { "OpenMap", "github.com/openmap-world/openmap", "The terrain tiles' IDs for the Terrain Map (MIT)." },
+    { "UnrealWorld", nil, "Boat and zeppelin timings, Forever's dungeon doors and level ranges (MIT; it credits"
+        .. " Azeroth Tripview and Leatrix Maps)." },
+    { "Lueur", nil, "The idea of interacting with what is in front of you (MIT)." },
+}
+
 local panel, category
 local refreshers = {}      -- functions that reload widget values from their getters
 local loginState = {}      -- module enabled state when the UI loaded
@@ -303,6 +320,32 @@ local function Build()
     version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 6, 2)
     version:SetText("v" .. ns.version)
 
+    -- (the credits: whose work KuroKit leans on, on hover; in the footer's left corner, the reload bar beside it)
+    local credits = CreateFrame("Button", nil, panel)
+    local creditsText = credits:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    creditsText:SetPoint("LEFT")
+    creditsText:SetText("Credits")
+    credits:SetSize(creditsText:GetStringWidth() + 4, 28)
+    credits:SetPoint("BOTTOMLEFT", PAD, 4)
+    credits:SetScript("OnEnter", function(self)
+        creditsText:SetTextColor(1, 1, 1)
+        GameTooltip:SetOwner(self, "ANCHOR_TOPRIGHT")
+        GameTooltip:AddLine("KuroKit leans on the work of", 1, 1, 1)
+        for _, c in ipairs(ns.credits) do
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddDoubleLine(c[1], c[2] or "", 1, 0.82, 0, 0.6, 0.6, 0.6)
+            GameTooltip:AddLine(c[3], 0.9, 0.9, 0.9, true)
+        end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("/kk credits prints this in chat.", 0.6, 0.6, 0.6)
+        GameTooltip:SetMinimumWidth(380)
+        GameTooltip:Show()
+    end)
+    credits:SetScript("OnLeave", function()
+        creditsText:SetTextColor(1, 0.82, 0)
+        GameTooltip:Hide()
+    end)
+
     local divider = panel:CreateTexture(nil, "ARTWORK")
     divider:SetAtlas("Options_HorizontalDivider", true)
     divider:SetPoint("TOP", 0, -50)
@@ -327,7 +370,7 @@ local function Build()
     end
 
     reloadBar = CreateFrame("Frame", nil, panel)
-    reloadBar:SetPoint("BOTTOMLEFT", PAD, 4)
+    reloadBar:SetPoint("BOTTOMLEFT", credits, "BOTTOMRIGHT", 24, 0)
     reloadBar:SetPoint("BOTTOMRIGHT", -PAD, 4)
     reloadBar:SetHeight(28)
     local note = reloadBar:CreateFontString(nil, "ARTWORK", "GameFontNormal")

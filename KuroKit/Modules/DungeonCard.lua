@@ -19,6 +19,13 @@
 -- ticked off and the next one is unfolded by itself. Loot icons show the
 -- item's tooltip; shift-click links it. "Quests" opens Polestar's own page
 -- of the dungeon, "Way there" points its arrow at the door.
+-- Every dungeon and raid, for those hard to find on the map: "Dungeons" and
+-- "Raids" crumbs at the right end of the map's place bar (World > Kalimdor
+-- > ...), made as its own crumbs are, each a menu by level (levels in the
+-- colour of how they stand to yours); one picked shows the map on its way
+-- in (Polestar's pin on the door) and its card. One "Instances" crumb where
+-- the place bar's own crumbs leave too little room, none where too little
+-- for that.
 --
 -- Where it comes from: the dungeons, their bosses in the order they're
 -- killed and the loot each drops are Polestar's (Polestar.Dungeons); the
@@ -28,9 +35,15 @@
 -- but the classic dungeons' pictures are still in its storage; which is
 -- which and where the bosses stand: Data/DungeonMaps.lua. Its own new
 -- dungeons have no map: the card alone.
--- How the kills are seen: inside a dungeon only, a dying unit in the combat
--- log (UNIT_DIED) whose creature ID is one of that dungeon's bosses. They are
--- kept while you stay in, or come back within a quarter of an hour. Where
+-- How the kills are seen: inside a dungeon only, a won encounter (the game's
+-- ENCOUNTER_END, its encounter ID or name one of that dungeon's bosses), or a
+-- dying unit in the combat log (UNIT_DIED) whose creature ID is one of them.
+-- They are kept (in db.run: a reload inside keeps them) while you stay in, or
+-- come back within a quarter of an hour, and start over when the dungeon is
+-- run anew (a creature of another copy of it dies). Which boss is fought: the
+-- game's ENCOUNTER_START, else a boss in combat as a boss unit, your target or
+-- focus. Inside, the bosses also stand in the quest tracker's place, with the
+-- notes of the one fought up through the fight (Modules/DungeonList.lua). Where
 -- the game says where you are, your place at a boss's death is kept as its
 -- spot (db.spots[dungeon][boss] = { x, y, z, at }): its mark on the map from
 -- then on where the data has none (tools/dungeon_spots.py reads them out for
@@ -44,7 +57,8 @@
 -- paste in KuroKit's "Boss spots" issue form: dungeon, boss and place only,
 -- no names of players. tools/dungeon_spots.py reads such lines back.
 -- Cost: nothing outside dungeons while the card is closed; inside, a look at
--- each death in the combat log.
+-- each death in the combat log, and at your target and the boss units in combat
+-- until a boss is found.
 local _, ns = ...
 
 local M = ns:NewModule("DungeonCard", {
@@ -52,7 +66,8 @@ local M = ns:NewModule("DungeonCard", {
     group = "Chat & Map",
     desc = "On the world map: click a dungeon's door (or open the map inside one) for its bosses in order, their "
         .. "loot, and short notes on beating each, with what the tank, healer and damage dealers should watch. "
-        .. "Needs Polestar for the dungeons' data.",
+        .. "Inside a dungeon its bosses stand in the quest tracker's place; the boss you fight shows its notes "
+        .. "there through the fight, and is ticked off when won. Needs Polestar for the dungeons' data.",
     defaults = {},
 })
 
@@ -73,7 +88,7 @@ local heads, texts, icons = {}, {}, {}   -- pools: boss lines, text lines, loot 
 local used                               -- how many of each pool this layout took
 local current                            -- what the card shows: { keys, key, bosses }
 local unfolded = {}                      -- a boss's name -> true/false, as clicked (else: the next one inside)
-local killed, visit, leftAt = {}, nil, nil
+local killed, visit = {}, nil            -- this run's kills (db.run.killed), the dungeon it is in
 local dismissed                          -- the dungeon you closed the card for, inside it
 
 ---------------------------------------------------------------------------
@@ -85,11 +100,16 @@ local function Dungeons()
     if type(d) == "table" and type(d.Get) == "function" and type(d.Bosses) == "function" then return d end
 end
 
+local function Secret(v) return issecretvalue and issecretvalue(v) end
+
 local function Npc(guid)
-    if type(guid) ~= "string" then return nil end
+    if type(guid) ~= "string" or Secret(guid) then return nil end
     local kind, _, _, _, _, id = strsplit("-", guid)
     if kind == "Creature" or kind == "Vehicle" then return tonumber(id) end
 end
+
+-- A boss killed this run: by its creature (seen dying), or by name (its encounter won).
+local function Dead(boss) return (boss.npc and killed[boss.npc]) or killed[boss.name] or nil end
 
 -- The dungeon you are in: its key, or nil.
 local function Inside()
@@ -188,7 +208,7 @@ end
 local function NextBoss()
     if not (current and current.key == Inside()) then return nil end
     for _, boss in ipairs(current.bosses) do
-        if not (boss.npc and killed[boss.npc]) and not boss.role then return boss.name end
+        if not Dead(boss) and not boss.role then return boss.name end
     end
 end
 
@@ -304,11 +324,11 @@ local function Layout()
     current.at, current.numbers, current.dead = {}, {}, {}
     for number, boss in ipairs(current.bosses) do
         current.at[boss.name], current.numbers[boss.name] = y, number
-        current.dead[boss.name] = boss.npc and killed[boss.npc] or nil
+        current.dead[boss.name] = Dead(boss)
         local h = Head()
         h:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
         h:SetWidth(width)
-        local dead = boss.npc and killed[boss.npc]
+        local dead = Dead(boss)
         local notes = Tactics(current.key, boss)
         local open = notes and Open(boss, nextName)
         h.name:SetText((dead and TICK or "") .. number .. ". " .. boss.name)
@@ -579,51 +599,407 @@ end
 ---------------------------------------------------------------------------
 -- Inside a dungeon
 ---------------------------------------------------------------------------
+-- The run: the dungeon you are in (or were, a little while ago), its copy and its kills, kept in db.run so a
+-- reload inside keeps the ticks: { key, copy, killed = { [npc or boss name] = true }, left = time() | nil }.
+-- The copy is the instance's own number in every creature's GUID (Creature-0-server-map-COPY-npc-spawn): a
+-- creature of another copy dying means the dungeon was reset and run again, so its kills start over.
+local hereBosses                         -- the bosses of the dungeon you are in (Polestar's), for the kills
+local demo                               -- a pretend run, to see the boss list outside a dungeon
+                                         --   (/kk dungeoncard demo): { key, bosses, killed, fight }; only the
+                                         --   list sees it; ended by "demo off", a reload, or a dungeon
+local fight                              -- the boss being fought: { name (nil: one Polestar doesn't know),
+                                         --   label (the game's name for it), encounter (seen by the game's event) }
+
+local function Changed()
+    if card and card:IsShown() then ns.safecall(Layout) end
+    if ns.DungeonRunChanged then ns.safecall(ns.DungeonRunChanged) end
+end
+
+local function NewRun(key, copy)
+    M.db.run = { key = key, copy = copy, killed = {} }
+    killed, fight, dismissed = M.db.run.killed, nil, nil
+end
+
+-- A boss killed this run (once): ticked, and its spot kept where the game says where you are.
+local function Kill(boss)
+    if Dead(boss) then return end
+    killed[boss.npc or boss.name] = true
+    local wx, wy, wz = UnitPosition("player")
+    if wx and wy and not Secret(wx) then
+        M.db.spots = M.db.spots or {}
+        M.db.spots[visit] = M.db.spots[visit] or {}
+        M.db.spots[visit][boss.name] = { x = math.floor(wx * 10 + 0.5) / 10, y = math.floor(wy * 10 + 0.5) / 10,
+            z = wz and math.floor(wz * 10 + 0.5) / 10 or nil, at = time() }
+        Hint()
+    end
+end
+
 local function OnDeath()
     local _, event, _, _, _, _, _, guid = CombatLogGetCurrentEventInfo()
-    if event ~= "UNIT_DIED" then return end
-    local npc = Npc(guid)
-    if not (npc and current and current.key == visit) then return end
-    for _, boss in ipairs(current.bosses) do
-        if boss.npc == npc then
-            killed[npc] = true
-            -- (its spot: where you are as it dies, where the game says)
-            local wx, wy, wz = UnitPosition("player")
-            if wx and wy then
-                M.db.spots = M.db.spots or {}
-                M.db.spots[visit] = M.db.spots[visit] or {}
-                M.db.spots[visit][boss.name] = { x = math.floor(wx * 10 + 0.5) / 10, y = math.floor(wy * 10 + 0.5) / 10,
-                    z = wz and math.floor(wz * 10 + 0.5) / 10 or nil, at = time() }
-                Hint()
-            end
-            if card and card:IsShown() then Layout() end
+    if event ~= "UNIT_DIED" or type(guid) ~= "string" or Secret(guid) or not hereBosses then return end
+    local kind, _, _, _, copy, id = strsplit("-", guid)
+    if kind ~= "Creature" and kind ~= "Vehicle" then return end
+    local run = M.db.run
+    if copy and run then
+        if run.copy and run.copy ~= copy then
+            NewRun(visit, copy)
+            Changed()
+        end
+        M.db.run.copy = copy
+    end
+    local npc = tonumber(id)
+    for _, boss in ipairs(hereBosses) do
+        if npc and boss.npc == npc then
+            Kill(boss)
+            if fight and fight.name == boss.name and not fight.encounter then fight = nil end
+            Changed()
             return
         end
     end
 end
 
+-- A name as compared: lower case, letters and digits only.
+local function Plain(s)
+    if type(s) ~= "string" or Secret(s) then return nil end
+    return (s:lower():gsub("[^%w]", ""))
+end
+
+-- The boss of an encounter the game names: by its encounter ID (Polestar's), else by name, whole or in part
+-- (an encounter can be named after a group: "The Seven", "Lord Cobrahn").
+local function BossFor(id, name)
+    if not hereBosses then return nil end
+    if type(id) == "number" and not Secret(id) then
+        for _, boss in ipairs(hereBosses) do if boss.encounter == id then return boss end end
+    end
+    local want = Plain(name)
+    if not want or #want < 4 then return nil end
+    for _, boss in ipairs(hereBosses) do if Plain(boss.name) == want then return boss end end
+    for _, boss in ipairs(hereBosses) do
+        local have = Plain(boss.name)
+        if have and #have >= 4 and (have:find(want, 1, true) or want:find(have, 1, true)) then return boss end
+    end
+end
+
+local function OnEncounterStart(_, id, name)
+    local boss = BossFor(id, name)
+    fight = { name = boss and boss.name, label = not Secret(name) and name or nil, encounter = true }
+    Changed()
+end
+
+local function OnEncounterEnd(_, id, name, _, _, success)
+    local boss = BossFor(id, name)
+    if boss and success == 1 then Kill(boss) end
+    fight = nil
+    Changed()
+end
+
+-- Without the game's encounter events (a boss it has none for): the fight starts when you are in combat with
+-- a boss as one of the game's boss units, or as your target or focus; it ends with the combat or the boss.
+local UNITS = { "boss1", "boss2", "boss3", "boss4", "boss5", "target", "focus" }
+local function LookForBoss()
+    if fight or not hereBosses or not UnitAffectingCombat("player") then return end
+    for _, unit in ipairs(UNITS) do
+        local npc = UnitExists(unit) and not UnitIsDead(unit) and Npc(UnitGUID(unit))
+        if npc then
+            for _, boss in ipairs(hereBosses) do
+                if boss.npc == npc and not boss.role and not Dead(boss) then
+                    fight = { name = boss.name, label = boss.name }
+                    Changed()
+                    return
+                end
+            end
+        end
+    end
+end
+
+local function OnCombatEnd()
+    if fight and not fight.encounter then
+        fight = nil
+        Changed()
+    end
+end
+
+local function LookSoon() C_Timer.After(0.2, function() ns.safecall(LookForBoss) end) end
+local INSIDE_EVENTS = {
+    COMBAT_LOG_EVENT_UNFILTERED = OnDeath,
+    ENCOUNTER_START = OnEncounterStart,
+    ENCOUNTER_END = OnEncounterEnd,
+    PLAYER_REGEN_DISABLED = LookSoon,
+    PLAYER_TARGET_CHANGED = LookForBoss,
+    INSTANCE_ENCOUNTER_ENGAGE_UNIT = LookForBoss,
+    PLAYER_REGEN_ENABLED = OnCombatEnd,
+}
+-- (an event this client doesn't have is left out: registering it would fail)
+local function Known(event)
+    local utils = C_EventUtils
+    return not (utils and utils.IsEventValid) or utils.IsEventValid(event)
+end
+
 local function Watch()
     local key = Inside()
-    ns:Off("COMBAT_LOG_EVENT_UNFILTERED", OnDeath)
+    for event, fn in pairs(INSIDE_EVENTS) do ns:Off(event, fn) end
+    local run = M.db.run
     if key then
+        demo = nil
         -- (another dungeon, or back after a long while: its kills start over)
-        if key ~= visit or (leftAt and GetTime() - leftAt > KEEP) then
-            killed, dismissed = {}, nil
+        if not (run and run.key == key and type(run.killed) == "table")
+            or (run.left and time() - run.left > KEEP) then
+            NewRun(key)
         end
-        visit, leftAt = key, nil
-        -- (its bosses, for the deaths, before the map was opened)
+        M.db.run.left = nil
+        killed, visit = M.db.run.killed, key
         local d = Dungeons()
+        hereBosses = d and d.Bosses(key) or nil
+        -- (its bosses on the card, before the map was opened)
         if d and not (current and current.key == key) then
-            current = { keys = { key }, key = key, bosses = d.Bosses(key) or {} }
+            current = { keys = { key }, key = key, bosses = hereBosses or {} }
             unfolded = {}
         end
-        ns:On("COMBAT_LOG_EVENT_UNFILTERED", OnDeath)
-    elseif visit and not leftAt then
-        leftAt = GetTime()
+        for event, fn in pairs(INSIDE_EVENTS) do if Known(event) then ns:On(event, fn) end end
+    else
+        if visit and run and not run.left then run.left = time() end
+        hereBosses, fight = nil, nil
+    end
+    Changed()
+end
+
+-- For Modules/DungeonList.lua (the bosses in the quest tracker's place, inside): the run as it stands, or nil
+-- outside a dungeon: { key, name, bosses, dead = function(boss), fight = { name, label } | nil, state = the
+-- table the list keeps its own (aside: swapped away with the quest button) and the copy in }.
+function ns.DungeonRun()
+    if not (M.db and ns:IsModuleEnabled("DungeonCard")) then return nil end
+    local d = Dungeons()
+    if demo then
+        local info = d and d.Get(demo.key)
+        return { key = demo.key, name = (info and info.name or demo.key) .. " (demo)", bosses = demo.bosses,
+            dead = function(boss) return demo.killed[boss.name] end, fight = demo.fight, state = demo }
+    end
+    if not (visit and hereBosses and M.db.run and Inside() == visit) then return nil end
+    local info = d and d.Get(visit)
+    return { key = visit, name = info and info.name or visit, bosses = hereBosses, dead = Dead, fight = fight,
+        state = M.db.run }
+end
+
+-- /kk dungeoncard demo [dungeon | fight | win | off]
+local function Demo(args)
+    local d = Dungeons()
+    local named = (args or ""):match("^%s*(.-)%s*$")
+    local what = named:lower()
+    local function Next()
+        for _, boss in ipairs(demo.bosses) do
+            if not boss.role and not demo.killed[boss.name] then return boss end
+        end
+    end
+    if what == "off" then
+        if demo then ns:Print("Dungeon Card: demo over") end
+        demo = nil
+    elseif what == "fight" or what == "win" then
+        if not demo then return ns:Print("Dungeon Card: start the demo first: /kk dungeoncard demo [dungeon]") end
+        if what == "fight" then
+            local boss = Next()
+            if not boss then return ns:Print("Dungeon Card: every boss of the demo is dead (demo off, or another)") end
+            demo.fight = { name = boss.name, label = boss.name, encounter = true }
+            ns:Print("Dungeon Card: pretend fight with " .. boss.name .. "; /kk dungeoncard demo win to win it")
+        else
+            local boss = demo.fight and demo.fight.name or (Next() and Next().name)
+            if boss then demo.killed[boss] = true end
+            demo.fight = nil
+        end
+    elseif Inside() then
+        return ns:Print("Dungeon Card: you are in a dungeon: the list is the real one here")
+    else
+        local key = named ~= "" and d.Find(named) or nil
+        if named ~= "" and not key then return ns:Print("Dungeon Card: no dungeon by that name") end
+        -- (by default: a dungeon for your level that has notes)
+        if not key then
+            local mine, best = UnitLevel("player") or 1, nil
+            for _, info in ipairs(d.List and d.List() or {}) do
+                local gap = math.abs((d.BestAt and d.BestAt(info.key) or info.minLevel or 0) - mine)
+                if info.kind ~= "raid" and ns.DungeonTactics and ns.DungeonTactics[info.key]
+                    and (not best or gap < best) then
+                    key, best = info.key, gap
+                end
+            end
+        end
+        if not key then return ns:Print("Dungeon Card: no dungeon to show") end
+        demo = { key = key, bosses = d.Bosses(key) or {}, killed = {} }
+        local first = Next()
+        if first then demo.killed[first.name] = true end
+        ns:Print("Dungeon Card: demo of the boss list in the quest tracker's place (the first boss ticked off). "
+            .. "/kk dungeoncard demo fight, then demo win; demo off to end it")
+    end
+    Changed()
+end
+
+-- A boss's notes (Data/DungeonTactics.lua) and the role lines' labels and colours, for the same.
+function ns.DungeonNotes(key, boss) return Tactics(key, boss) end
+ns.DungeonRoles = ROLE
+
+---------------------------------------------------------------------------
+-- Every dungeon and raid: crumbs at the right end of the map's place bar, a menu by level
+---------------------------------------------------------------------------
+-- Levels in the colour of how they stand to yours (as the Terrain Map colours a zone's).
+local function LevelHex(low, high)
+    local mine = UnitLevel("player") or 1
+    local color
+    if not low then return "ffd100" end
+    if mine < low then
+        color = GetQuestDifficultyColor and GetQuestDifficultyColor(low)
+    elseif mine > (high or low) then
+        color = GetQuestDifficultyColor and GetQuestDifficultyColor(math.max(1, (high or low) - 2))
+    else
+        color = QuestDifficultyColors and QuestDifficultyColors.difficult
+    end
+    if not color then return "ffd100" end
+    return ("%02x%02x%02x"):format(color.r * 255, color.g * 255, color.b * 255)
+end
+
+-- A dungeon from the list: the map on its door's zone (Polestar's own pin on the door), and its card.
+local function Pick(key)
+    local d = Dungeons()
+    if not d then return end
+    if d.ShowOnMap and not InCombatLockdown() then ns.safecall(d.ShowOnMap, key) end
+    dismissed = nil
+    Show(key)
+end
+
+-- The rows of one menu: the dungeons, the raids, or both under their titles; by level.
+local function Fill(root, kind)
+    local d = Dungeons()
+    if not (d and d.List) then return end
+    local sc = WorldMapFrame and WorldMapFrame.ScrollContainer
+    root:SetScrollMode(math.max(240, math.min(640, (sc and sc:GetHeight() or 500) - 20)))
+    local list = d.List() or {}
+    for _, raid in ipairs({ false, true }) do
+        if kind == "all" or (kind == "raid") == raid then
+            if kind == "all" then root:CreateTitle(raid and "Raids" or "Dungeons") end
+            for _, info in ipairs(list) do
+                if (info.kind == "raid") == raid then
+                    local levels = info.minLevel and ((info.maxLevel and info.maxLevel ~= info.minLevel)
+                        and ("%d-%d"):format(info.minLevel, info.maxLevel) or tostring(info.minLevel)) or ""
+                    local text = ("%s  |cff%s%s|r"):format(info.name, LevelHex(info.minLevel, info.maxLevel), levels)
+                    local button = root:CreateButton(text, function() ns.safecall(Pick, info.key) end)
+                    if button.SetTooltip then
+                        button:SetTooltip(function(tooltip)
+                            GameTooltip_SetTitle(tooltip, info.name)
+                            local best = d.BestAt and d.BestAt(info.key)
+                            GameTooltip_AddNormalLine(tooltip, ("%s, levels %s%s"):format(raid and "Raid" or "Dungeon",
+                                levels, best and (", best at " .. best) or ""))
+                            if info.zoneName then GameTooltip_AddHighlightLine(tooltip, info.zoneName) end
+                            GameTooltip_AddInstructionLine(tooltip, "Click: its card, and the map on its way in")
+                        end)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Crumbs at the right end of the map's place bar, made from Blizzard's own crumb (its NavButtonTemplate: the tile,
+-- the arrow, the menu arrow) but mirrored, as the right end's counterpart of its crumbs at the left: each arrow
+-- points left, drawn before its crumb, and the last crumb's flat end meets the bar's right edge. Not in Blizzard's
+-- list: "Dungeons" and "Raids", each opening its menu (the crumb or its arrow). Blizzard's crumbs grow from the
+-- left; where they would come within GAP of ours (after a change of them, or of the map's size), the two become one
+-- ("Instances", both lists), and where even that one would touch, ours go.
+local CHEVRON, GAP = 21, 12   -- the arrow drawn before a crumb; the least room between theirs and ours
+local PAD, MENU = 10, 27      -- the text from a crumb's left; its menu arrow's width (and 2 from its right)
+local crumbs = {}
+
+-- An arrow texture of the template, mirrored and put before the crumb.
+local function Mirror(arrow, b)
+    local l, r, t, bottom = 0, 0, 0, 0
+    if arrow.GetTexCoord then
+        local ulx, uly, _, lly, urx = arrow:GetTexCoord()
+        if ulx and urx then l, r, t, bottom = ulx, urx, uly, lly end
+    end
+    if r > l then arrow:SetTexCoord(r, l, t, bottom) end
+    arrow:ClearAllPoints()
+    arrow:SetPoint("RIGHT", b, "LEFT", 0, 0)
+end
+
+-- covered: how much of the crumb's right the next crumb's arrow lies over (its menu arrow kept clear of it).
+local function Crumb(id, label, covered)
+    local bar = WorldMapFrame.NavBar
+    local b = crumbs[id]
+    if not b then
+        b = CreateFrame("Button", nil, bar, "NavButtonTemplate")
+        b:SetScript("OnShow", nil)          -- (Blizzard's builds its menu from the bar's own list)
+        b:RegisterForClicks("LeftButtonUp")
+        if b.arrowUp then Mirror(b.arrowUp, b) end
+        if b.arrowDown then Mirror(b.arrowDown, b) end
+        b.text:ClearAllPoints()
+        b.text:SetPoint("LEFT", b, "LEFT", PAD, 0)
+        -- One target, the whole crumb: its menu arrow only drawn (and where the menu hangs from). A click opens
+        -- the menu, the next one closes it: the crumb takes the mouse-down that would close an open menu first
+        -- (and open it again on the click), as Blizzard's dropdown button does.
+        local arrow = b.MenuArrowButton
+        arrow:Show()
+        arrow:EnableMouse(false)
+        arrow:EnableMouseWheel(false)
+        arrow:SetupMenu(function(_, root) ns.safecall(Fill, root, id) end)
+        b.HandlesGlobalMouseEvent = function(_, button, event)
+            return event == "GLOBAL_MOUSE_DOWN" and button == "LeftButton"
+        end
+        b:SetScript("OnClick", function(self)
+            local menu = self.MenuArrowButton
+            if menu:IsMenuOpen() then menu:CloseMenu() else menu:OpenMenu() end
+        end)
+        b.kurokitCrumb = id
+        crumbs[id] = b
+    end
+    b:SetText(label)
+    b.MenuArrowButton:ClearAllPoints()
+    b.MenuArrowButton:SetPoint("RIGHT", b, "TOPRIGHT", -(2 + covered), -15)
+    b:SetWidth(PAD + b.text:GetStringWidth() + 4 + MENU + 2 + covered)
+    return b
+end
+
+-- How far right Blizzard's own crumbs reach, their arrows included (nil: unknown).
+local function TheirRight(bar)
+    local most
+    for _, button in ipairs(type(bar.navList) == "table" and bar.navList or {}) do
+        local right = button:IsShown() and button:GetRight()
+        if right and (not most or right + CHEVRON > most) then most = right + CHEVRON end
+    end
+    return most
+end
+
+local function Crumbs()
+    local map = WorldMapFrame
+    local bar = map and map.NavBar
+    if type(bar) ~= "table" or not bar.GetRight then return end
+    if not M.crumbSized and bar.HookScript then
+        M.crumbSized = true
+        bar:HookScript("OnSizeChanged", function() ns.safecall(Crumbs) end)
+    end
+    local on = ns:IsModuleEnabled("DungeonCard") and Dungeons() ~= nil and bar:IsShown()
+    local dungeons = Crumb("dungeon", "Dungeons", CHEVRON)
+    local raids, all = Crumb("raid", "Raids", 0), Crumb("all", "Instances", 0)
+    for _, b in pairs(crumbs) do b:Hide() end
+    if not on then return end
+    local theirs, right = TheirRight(bar), bar:GetRight()
+    local function Fits(width) return not (theirs and right) or right - width - CHEVRON - GAP >= theirs end
+    local base = bar:GetFrameLevel()
+    if Fits(dungeons:GetWidth() + raids:GetWidth()) then
+        -- (mirrored chaining: the later crumb's arrow over the earlier one's end, so the later one above it)
+        raids:ClearAllPoints()
+        raids:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
+        raids:SetFrameLevel(base + 2)
+        dungeons:ClearAllPoints()
+        dungeons:SetPoint("RIGHT", raids, "LEFT", 0, 0)
+        dungeons:SetFrameLevel(base + 1)
+        raids:Show()
+        dungeons:Show()
+    elseif Fits(all:GetWidth()) then
+        all:ClearAllPoints()
+        all:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
+        all:SetFrameLevel(base + 1)
+        all:Show()
     end
 end
 
 local function MapShown()
+    ns.safecall(Crumbs)
     local key = Inside()
     if key and key ~= dismissed then
         Show(key)
@@ -636,6 +1012,10 @@ function M:OnSlash(args)
     if type(args) == "string" and args:lower():match("^%s*share") then ns.safecall(Share) return end
     local d = Dungeons()
     if not d then ns:Print("Dungeon Card: needs Polestar") return end
+    if type(args) == "string" and args:lower():match("^%s*demo") then
+        ns.safecall(Demo, args:match("^%s*%a%a%a%a(.*)$"))
+        return
+    end
     local count, bosses = 0, 0
     for _, list in pairs(ns.DungeonTactics or {}) do
         count = count + 1
@@ -665,6 +1045,13 @@ function M:OnEnable()
     end
     Hook()
     ns:On("ADDON_LOADED", function(_, name) if name == "Blizzard_WorldMap" then Hook() end end)
+    -- (the place bar's crumbs change with the map shown: ours make room or step back after each change)
+    if type(NavBar_CheckLength) == "function" and not M.crumbHooked then
+        M.crumbHooked = true
+        hooksecurefunc("NavBar_CheckLength", function(bar)
+            if WorldMapFrame and bar == WorldMapFrame.NavBar then ns.safecall(Crumbs) end
+        end)
+    end
     ns:On("PLAYER_ENTERING_WORLD", function() ns.safecall(Watch) end)
     ns:On("ZONE_CHANGED_NEW_AREA", function() ns.safecall(Watch) end)
     ns:On("GET_ITEM_INFO_RECEIVED", function()

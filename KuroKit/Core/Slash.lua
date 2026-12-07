@@ -1,5 +1,6 @@
 -- /kk (or /kurokit): opens the settings panel. A few extras for troubleshooting:
 --   /kk list                 modules and their state in chat
+--   /kk credits              whose work KuroKit leans on (Polestar first)
 --   /kk <module> [args]      module-specific command, if it has one
 local _, ns = ...
 
@@ -23,6 +24,11 @@ SlashCmdList.KUROKIT = function(msg)
         ns:OpenOptions()
     elseif cmd == "list" then
         listModules()
+    elseif cmd == "credits" then
+        ns:Print("leans on the work of:")
+        for _, c in ipairs(ns.credits or {}) do
+            print(("  |cffffd100%s|r%s - %s"):format(c[1], c[2] and (" (" .. c[2] .. ")") or "", c[3]))
+        end
     else
         local m = ns:GetModule(cmd)
         if m and m.OnSlash then

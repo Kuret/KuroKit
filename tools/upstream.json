@@ -90,6 +90,30 @@
         "self.minimizedWidth = 702;", "self.questLogWidth = 333;", "self:OnFrameSizeChanged();"]
     },
     {
+      "for": "DungeonCard (Dungeons and Raids crumbs on the map's place bar)", "in": "blizzard", "file": "Blizzard_FrameXML/Mainline/NavigationBar.xml",
+      "why": "our crumbs are made with Blizzard's crumb template: its menu arrow, its text, the 21 px arrow drawn past its right, the width a crumb with a menu gets",
+      "has": ["<Button name=\"NavButtonTemplate\" motionScriptsWhileDisabled=\"true\" virtual=\"true\">",
+        "<DropdownButton parentKey=\"MenuArrowButton\" hidden=\"true\">", "<Size x=\"21\" y=\"30\"/>",
+        "<Anchor point=\"LEFT\" relativePoint=\"RIGHT\" x=\"0\" y=\"0\"/>", "<OnShow function=\"NavButtonTemplate_OnShow\"/>"]
+    },
+    {
+      "for": "DungeonCard (room beside the place bar's own crumbs)", "in": "blizzard", "file": "Blizzard_FrameXML/Mainline/NavigationBar.lua",
+      "why": "ours step back where the bar's own crumbs reach them: their list, and the function run after each change of them",
+      "has": ["function NavBar_CheckLength(self)", "self.navList[#self.navList+1] = navButton;",
+        "navButton:SetWidth(navButton.text:GetStringWidth() + buttonExtraWidth);", "buttonExtraWidth = 53;"]
+    },
+    {
+      "for": "DungeonCard (a crumb's menu: one target, a second click closes it)", "in": "blizzard", "file": "Blizzard_Menu/DropdownButton.lua",
+      "why": "the crumb opens and closes the menu of its (mouse-less) menu arrow, and takes the mouse-down that closes open menus",
+      "has": ["function DropdownButtonMixin:IsMenuOpen()", "function DropdownButtonMixin:CloseMenu()",
+        "function DropdownButtonMixin:OpenMenu()", "return event == \"GLOBAL_MOUSE_DOWN\" and buttonName == \"LeftButton\";"]
+    },
+    {
+      "for": "DungeonCard (a crumb's menu: one target, a second click closes it)", "in": "blizzard", "file": "Blizzard_Menu/Menu.lua",
+      "why": "a mouse-down on a region with HandlesGlobalMouseEvent leaves open menus alone",
+      "has": ["return focus and focus.HandlesGlobalMouseEvent and focus:HandlesGlobalMouseEvent(buttonName, event);"]
+    },
+    {
       "for": "Windows (the world map's size: the quest log beside it)", "in": "blizzard", "file": "Blizzard_WorldMap/QuestLogOwnerMixin.lua",
       "why": "showing or hiding the quest log sets the window's width from Blizzard's map width",
       "has": ["function QuestLogOwnerMixin:SetQuestLogPanelShown(shown)", "self:SetWidth(self.minimizedWidth + self.questLogWidth);"]
@@ -113,7 +137,8 @@
       "has": ["Dungeons.Bosses(key) -> { { order, name, npc, level, object, role, encounter, loot = { itemID, ... }",
         "function Dungeons.Get(key)", "function Dungeons.Find(text)", "function Dungeons.ForMap(mapID)",
         "function Dungeons.BestAt(key)", "function Dungeons.Quests(key, faction)", "function Dungeons.Open(key)",
-        "function Dungeons.GuideTo(key)", "minLevel = s.minLevel, maxLevel = s.maxLevel"]
+        "function Dungeons.GuideTo(key)", "minLevel = s.minLevel, maxLevel = s.maxLevel",
+        "function Dungeons.List()", "function Dungeons.ShowOnMap(key)"]
     },
     {
       "for": "ZoneProgress (the quests by zone)", "in": "addon:Polestar", "file": "Lookup/Codex.lua",

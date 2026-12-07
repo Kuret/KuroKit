@@ -2,7 +2,10 @@
 the bosses in order with their loot, a boss's notes unfolded by a click, the group's role first; inside, a boss's
 death ticks it off and unfolds the next, and the dungeon's map is up with its marks numbered as the card numbers
 the bosses (a mark's click unfolds its boss); outside its "Map" button; closing it inside keeps it closed for that
-visit. Loads Modules/MapCard.lua and Modules/DungeonMap.lua from beside the module."""
+visit. Inside, the boss list in the quest tracker's place: a fight with a boss (the game's encounter events, or
+the boss as your target) unfolds its notes, a won encounter ticks it off, a new copy of the dungeon starts the
+kills over. Loads Modules/MapCard.lua, Modules/DungeonMap.lua and Modules/DungeonList.lua from beside the
+module."""
 import os
 import sys
 
@@ -13,9 +16,11 @@ data = open(sys.argv[2], encoding="utf-8").read() if len(sys.argv) > 2 else None
 here = os.path.dirname(sys.argv[1])
 mapcard = open(os.path.join(here, "MapCard.lua"), encoding="utf-8").read()
 dungeonmap = open(os.path.join(here, "DungeonMap.lua"), encoding="utf-8").read()
+dungeonlist = open(os.path.join(here, "DungeonList.lua"), encoding="utf-8").read()
 lua = lupa.LuaRuntime(unpack_returned_tuples=True)
-env = lua.execute(r"""return function(src, data, mapcard, dungeonmap)
+env = lua.execute(r"""return function(src, data, mapcard, dungeonmap, dungeonlist)
 local frames = {}
+local menu   -- the last menu opened: { owner, entries = { { title = text } | { text, click } } }
 local function Region(kind)
     local f = { shown = true, kind = kind, scripts = {}, height = 0, scroll = 0 }
     setmetatable(f, { __index = function(_, k)
@@ -44,7 +49,7 @@ local function Region(kind)
     function f:SetScript(name, fn) self.scripts[name] = fn end
     function f:GetScript(name) return self.scripts[name] end
     function f:HookScript(name, fn) self.scripts[name] = fn end
-    function f:CreateFontString() local t = Region("text") frames[#frames + 1] = t return t end
+    function f:CreateFontString() local t = Region("text") t.owner = self frames[#frames + 1] = t return t end
     function f:CreateTexture() return Region("texture") end
     function f:SetFontString(fs) self.fs = fs end
     function f:GetFontString() return self.fs end
@@ -55,7 +60,40 @@ local function Region(kind)
 end
 function CreateFrame(kind, name, parent, template)
     local f = Region(kind)
-    f.template = template
+    f.template, f.owner, f.frameName = template, parent, name
+    if template == "NavButtonTemplate" then
+        -- (a crumb of the map's place bar: its text, and its menu arrow, a dropdown button)
+        f.text = Region("text")
+        f.text.GetStringWidth = function() return 60 end
+        function f:SetText(t) self.text.text = t end
+        f.MenuArrowButton = Region("dropdown")
+        for _, key in ipairs({ "arrowUp", "arrowDown" }) do
+            -- (the template's arrow: a slice of a sheet, drawn after the crumb, pointing right)
+            local t = Region("texture")
+            t.coords = { 0.1, 0.0, 0.1, 1.0, 0.2, 0.0, 0.2, 1.0 }
+            function t:GetTexCoord() return table.unpack(self.coords) end
+            function t:SetTexCoord(l, r, top, bottom) self.coords = { l, top, l, bottom, r, top, r, bottom } end
+            function t:ClearAllPoints() self.at = nil end
+            f[key] = t
+        end
+        function f.MenuArrowButton:SetupMenu(generator) self.generator = generator end
+        function f.MenuArrowButton:IsMenuOpen() return menu ~= nil and menu.owner == self and menu.open end
+        function f.MenuArrowButton:CloseMenu() if self:IsMenuOpen() then menu.open = false end end
+        function f.MenuArrowButton:OpenMenu()
+            -- (Blizzard's menu manager: one menu open at a time)
+            menu = { owner = self, entries = {}, open = true }
+            local root = {}
+            function root:SetScrollMode(extent) menu.scroll = extent end
+            function root:CreateTitle(text) menu.entries[#menu.entries + 1] = { title = text } end
+            function root:CreateButton(text, click)
+                local e = { text = text, click = click }
+                menu.entries[#menu.entries + 1] = e
+                return { SetTooltip = function(_, fn) e.tip = fn end }
+            end
+            self.generator(self, root)
+        end
+        f.GetRight = function(self) return self.right end
+    end
     frames[#frames + 1] = f
     return f
 end
@@ -71,6 +109,12 @@ end
 WorldMapFrame = Region("map")
 WorldMapFrame.ScrollContainer = Region("sc")
 WorldMapFrame.ScrollContainer.height = 600
+WorldMapFrame.WorldMapTrackingOptionsButton = Region("filter")
+WorldMapFrame.NavBar = Region("navbar")
+WorldMapFrame.NavBar.GetRight = function() return 1000 end
+WorldMapFrame.NavBar.navList = {}
+WorldMapFrame.TitleCanvasSpacerFrame = Region("spacer")
+WorldMapConstants = { NAVBAR_X_OFFSET = -50 }
 WorldMapFrame.shown = false
 GameTooltip = Region("tip")
 ITEM_QUALITY_COLORS = { [2] = { r = 0, g = 1, b = 0 }, [3] = { r = 0, g = 0.4, b = 1 } }
@@ -86,12 +130,25 @@ local role = "NONE"
 function UnitGroupRolesAssigned() return role end
 local where
 function UnitPosition() if where then return where[1], where[2], where[3] end end
-function time() return 5000 end
+function time() return 4900 + GetTime() end
 function GetCursorPosition() return 300, 300 end
 StaticPopupDialogs, OKAY = {}, "Okay"
 local shared
 function StaticPopup_Show(name, text, _, data) shared = { name = name, text = text, data = data } end
 C_AddOns = { GetAddOnMetadata = function() return "0.13.0" end }
+function UnitLevel() return 46 end
+MenuUtil = { CreateContextMenu = function(owner, generator)
+    menu = { owner = owner, entries = {} }
+    local root = {}
+    function root:SetScrollMode(extent) menu.scroll = extent end
+    function root:CreateTitle(text) menu.entries[#menu.entries + 1] = { title = text } end
+    function root:CreateButton(text, click)
+        local e = { text = text, click = click }
+        menu.entries[#menu.entries + 1] = e
+        return { SetTooltip = function(_, fn) e.tip = fn end }
+    end
+    generator(owner, root)
+end }
 local inside, instanceID = false, 0
 function IsInInstance() return inside, inside and "party" or "none" end
 function GetInstanceInfo() return "x", "party", 1, "", 5, 0, false, instanceID end
@@ -99,6 +156,16 @@ local now = 100
 function GetTime() return now end
 function InCombatLockdown() return false end
 function ToggleWorldMap() WorldMapFrame.shown = true end
+-- (the boss list: the tracker's place, Edit Mode's callbacks, a unit fought, Polestar's guide)
+ObjectiveTrackerFrame = Region("otf")
+UIParent = Region("ui")
+EventRegistry = { RegisterCallback = function() end }
+local fighting, targetGuid = false, nil
+function UnitAffectingCombat() return fighting end
+function UnitExists(unit) return unit == "target" and targetGuid ~= nil end
+function UnitIsDead() return false end
+function UnitGUID(unit) return unit == "target" and targetGuid or nil end
+local guideUp = true
 local deathGuid
 function CombatLogGetCurrentEventInfo() return 0, "UNIT_DIED", false, "", "", 0, 0, deathGuid end
 
@@ -116,7 +183,7 @@ local bosses = {
         { name = "Antu'sul", npc = 8127, level = 48, loot = { 9640, 9641 } },
         { name = "Witch Doctor Zum'rah", npc = 7271, level = 46, loot = { 18082 } },
         { name = "Zerillis", npc = 10082, level = 45, role = "rare", loot = {} },
-        { name = "Chief Ukorz Sandscalp", npc = 7267, level = 48, loot = {} },
+        { name = "Chief Ukorz Sandscalp", npc = 7267, level = 48, loot = {}, encounter = 597 },
     },
     aq20 = { { name = "Kurinnaxx", npc = 15348, level = 9999, loot = {} } },
     aq40 = { { name = "The Prophet Skeram", npc = 15263, level = 9999, loot = {} } },
@@ -132,6 +199,14 @@ end
 function D.Quests(key) return key == "zf" and { { id = 501 }, { id = 502 }, { id = 503 } } or {} end
 function D.Open(key) opened = key end
 function D.GuideTo(key) guided = key end
+local shownOnMap
+function D.ShowOnMap(key) shownOnMap = key return true end
+function D.List()
+    local out = {}
+    for _, v in pairs(info) do out[#out + 1] = v end
+    table.sort(out, function(a, b) return a.minLevel < b.minLevel end)
+    return out
+end
 
 local events, ns, kept, printed = {}, {}, nil, {}
 function ns:NewModule() kept = {} return kept end
@@ -142,6 +217,10 @@ function ns:Off(event, fn)
     for i = #list, 1, -1 do if list[i] == fn then table.remove(list, i) end end
 end
 function ns:IsModuleEnabled() return true end
+function ns:GetModule() return kept end
+function ns:OutOfCombat(fn) fn() end
+function ns.GuideShown() return guideUp end
+function ns.SetGuideShown(on) guideUp = on end
 function ns:Print(s) printed[#printed + 1] = s end
 if data then assert(load(data, "DungeonTactics"))("KuroKit", ns) end
 ns.DungeonMaps = { [209] = { key = "zf", floors = { { name = "Zul'Farrak", w = 1002, h = 668, tw = 256, th = 256,
@@ -161,6 +240,7 @@ ns.DungeonTactics.zf["Witch Doctor Zum'rah"] = { "Kill him fast; zombies rise fr
     tank = "Pick up the zombies.", heal = "Stay out of the graveyard.", dps = "Interrupt Shadow Bolt." }
 assert(load(src, "DungeonCard"))("KuroKit", ns)
 kept.db = {}
+assert(load(dungeonlist, "DungeonList"))("KuroKit", ns)
 kept:OnEnable()
 
 local function fire(event, ...) for _, fn in ipairs(events[event] or {}) do fn(event, ...) end end
@@ -188,7 +268,7 @@ end
 local function pins()
     local out = {}
     for _, f in ipairs(frames) do
-        if f.kind == "Button" and f.shown and f.boss and f.text then out[#out + 1] = f end
+        if f.kind == "Button" and f.shown and f.boss and f.text and not f.state then out[#out + 1] = f end
     end
     return out
 end
@@ -207,6 +287,18 @@ return {
     mapShow = function() WorldMapFrame.shown = true WorldMapFrame.scripts.OnShow() end,
     later = function(s) now = now + s end,
     shared = function() return shared end,
+    menu = function() return menu end,
+    shownOnMap = function() return shownOnMap end,
+    crumb = function(id)
+        for _, f in ipairs(frames) do
+            if f.kurokitCrumb == id then return f end
+        end
+    end,
+    theirCrumb = function(right)
+        local b = Region("crumb")
+        b.GetRight = function() return right end
+        WorldMapFrame.NavBar.navList = { b }
+    end,
     wheel = function(delta)
         for _, f in ipairs(frames) do
             if f.scripts.OnMouseWheel and f.scripts.OnMouseDown then f.scripts.OnMouseWheel(f, delta) end
@@ -226,6 +318,40 @@ return {
         end
     end,
     stand = function(x, y, z) where = x and { x, y, z } or nil end,
+    -- (the boss list: its texts as shown, top down; its parts)
+    list = function()
+        local function In(f)
+            while f do
+                if f.frameName == "KuroKitDungeonList" then return f.shown end
+                if not f.shown then return false end
+                f = f.owner
+            end
+        end
+        local out = {}
+        for _, f in ipairs(frames) do
+            if f.kind == "text" and f.shown and type(f.text) == "string" and In(f.owner) then
+                local y = f.at and f.at[5] or 0
+                if f.owner.frameName ~= "KuroKitDungeonList" then y = f.owner.at and f.owner.at[5] or 0 end
+                out[#out + 1] = { y = y, text = f.text }
+            end
+        end
+        table.sort(out, function(a, b) return a.y > b.y end)
+        local texts = {}
+        for i, t in ipairs(out) do texts[i] = t.text end
+        return texts
+    end,
+    listRow = function(name)
+        for _, f in ipairs(frames) do if f.state and f.boss == name then return f end end
+    end,
+    listHeader = function()
+        for _, f in ipairs(frames) do
+            if f.owner and f.owner.frameName == "KuroKitDungeonList" and f.kind == "Button" and not f.state then
+                return f
+            end
+        end
+    end,
+    fight = function(on, guid) fighting, targetGuid = on, guid end,
+    guide = function() return guideUp end,
     close = function()
         for _, f in ipairs(frames) do if f.template == "UIPanelCloseButton" then f.scripts.OnClick() end end
     end,
@@ -234,7 +360,7 @@ return {
     end,
 }
 end
-""")(module, data, mapcard, dungeonmap)
+""")(module, data, mapcard, dungeonmap, dungeonlist)
 
 
 def joined():
@@ -407,3 +533,136 @@ assert "hot~Faldrim Anvilmar~p~1~" in line and line.split("hot~Faldrim Anvilmar~
     "~art1"), line
 assert "hot~Plunder~d~" not in line, line
 print("10 ok: a drawn map: its credit shown, old marks set aside, new ones and the share line carry its layout")
+
+# 11: every dungeon and raid as crumbs at the right end of the map's place bar, "Dungeons" and "Raids", each a menu
+# by level; one picked: the map on its way in, its card. Crowded by the bar's own crumbs: one "Instances", then none
+env.enter(None)
+env.ns.DungeonMapHide()
+env.mapShow()
+dungeons, raids, both = env.crumb("dungeon"), env.crumb("raid"), env.crumb("all")
+assert dungeons.shown and raids.shown and not both.shown, "the two crumbs aren't up"
+assert raids.at[1] == "RIGHT" and raids.at[2].kind == "navbar" and raids.at[4] == 0, list(raids.at.values())
+assert dungeons.at[1] == "RIGHT" and dungeons.at[4] == 0, list(dungeons.at.values())
+for b in (dungeons, raids):
+    for arrow in (b.arrowUp, b.arrowDown):
+        assert arrow.coords[1] == 0.2 and arrow.coords[5] == 0.1, "an arrow not mirrored"
+        assert arrow.at[1] == "RIGHT" and arrow.at[3] == "LEFT", list(arrow.at.values())
+assert dungeons.width == raids.width + 21 and dungeons.MenuArrowButton.at[4] == -23, dungeons.width
+assert dungeons.at[1] == "RIGHT" and dungeons.at[2].kurokitCrumb == "raid" and dungeons.at[3] == "LEFT"
+dungeons.scripts["OnClick"](dungeons)
+names = [e.text.split("  ")[0] for e in env.menu().entries.values()]
+assert names == ["The Hall of Thanes", "Zul'Farrak"], names
+raids.scripts["OnClick"](raids)
+names = [e.text.split("  ")[0] for e in env.menu().entries.values()]
+assert set(names) == {"Ruins of Ahn'Qiraj", "Ahn'Qiraj Temple"}, names
+dungeons.scripts["OnClick"](dungeons)
+zf = [e for e in env.menu().entries.values() if e.text.startswith("Zul'Farrak")][0]
+assert "44-54" in zf.text, zf.text
+assert dungeons.MenuArrowButton.IsMenuOpen(dungeons.MenuArrowButton)
+assert dungeons.HandlesGlobalMouseEvent(dungeons, "LeftButton", "GLOBAL_MOUSE_DOWN"), "a click would close it first"
+dungeons.scripts["OnClick"](dungeons)
+assert not dungeons.MenuArrowButton.IsMenuOpen(dungeons.MenuArrowButton), "a second click didn't close it"
+dungeons.scripts["OnClick"](dungeons)
+zf = [e for e in env.menu().entries.values() if e.text.startswith("Zul'Farrak")][0]
+zf.click()
+assert env.shownOnMap() == "zf" and env.card().shown and "Zul'Farrak" in joined()
+# (Raids 103 wide, Dungeons 124 under Raids' arrow: two need 1000 - 227 - 21 - 12 = 740 free; one, 864.
+# The map resized: the bar's size changes, ours laid out again without a change of theirs)
+env.theirCrumb(800)
+navbar = lua.globals().WorldMapFrame.NavBar
+navbar.scripts["OnSizeChanged"](navbar)
+assert not dungeons.shown and not raids.shown and both.shown, "crowded: not one Instances crumb"
+both.scripts["OnClick"](both)
+titles = [e.title for e in env.menu().entries.values() if e.title]
+assert titles == ["Dungeons", "Raids"], titles
+env.theirCrumb(900)
+env.mapShow()
+assert not (dungeons.shown or raids.shown or both.shown), "no room, yet a crumb of ours"
+env.theirCrumb(100)
+env.mapShow()
+assert dungeons.shown and raids.shown
+print("11 ok: Dungeons and Raids crumbs on the place bar, menus by level, one picked opens it; crowded: one, then none")
+
+def listed():
+    return list(env.list().values())
+
+
+# 12: inside, the bosses in the quest tracker's place; a fight unfolds that boss's notes and ticks it off when won;
+# a fight seen without the game's event (the boss your target); folded to the name and count; a new copy starts
+# the kills over; the quest button swaps it away and back; Polestar's guide steps aside meanwhile
+env.enter(None)
+env.later(20 * 60)
+env.enter(209)
+assert env.ns.DungeonListUp() and not env.guide(), "not up, or the guide still there"
+assert listed() == ["Zul'Farrak", "1. Antu'sul", "2. Witch Doctor Zum'rah", "3. Zerillis",
+                      "4. Chief Ukorz Sandscalp"], listed()
+env.fire("ENCOUNTER_START", 1, "Witch Doctor Zum'rah", 1, 5)
+assert env.listRow("Witch Doctor Zum'rah").state == "Focused"
+assert "Kill him fast; zombies rise from the graves." in listed(), listed()
+env.fire("ENCOUNTER_END", 1, "Witch Doctor Zum'rah", 1, 5, 1)
+row = env.listRow("Witch Doctor Zum'rah")
+assert row.state == "Complete" and "ReadyCheck" in row.text.text, row.text.text
+assert not any("Kill him fast" in t for t in listed()), "the notes stayed up after the fight"
+# (by its encounter ID, under another name; lost: not ticked)
+env.fire("ENCOUNTER_START", 597, "Ukorz", 1, 5)
+assert env.listRow("Chief Ukorz Sandscalp").state == "Focused"
+env.fire("ENCOUNTER_END", 597, "Ukorz", 1, 5, 0)
+assert env.listRow("Chief Ukorz Sandscalp").state == "Header"
+# (no event: the boss as your target in combat, till the combat ends)
+env.fight(True, "Creature-0-1-209-1-8127-0000ABCD")
+env.fire("PLAYER_TARGET_CHANGED")
+assert env.listRow("Antu'sul").state == "Focused"
+env.fight(False, None)
+env.fire("PLAYER_REGEN_ENABLED")
+assert env.listRow("Antu'sul").state == "Header"
+# (a click on a boss: its notes; again: folded)
+zum = env.listRow("Witch Doctor Zum'rah")
+zum.scripts["OnClick"](zum)
+assert any("Kill him fast" in t for t in listed())
+zum.scripts["OnClick"](zum)
+assert not any("Kill him fast" in t for t in listed())
+# (folded to the name, with the count; a fight unfolds it)
+env.listHeader().scripts["OnClick"]()
+assert listed() == ["Zul'Farrak (1/3)"], listed()
+env.fire("ENCOUNTER_START", 597, "Ukorz", 1, 5)
+assert len(listed()) == 5, listed()
+env.fire("ENCOUNTER_END", 597, "Ukorz", 1, 5, 0)
+# (a creature of this copy dies, then one of another: the dungeon was reset, the kills start over)
+env.die("Creature-0-1-209-77-4001-0000ABCD")
+assert "ReadyCheck" in env.listRow("Witch Doctor Zum'rah").text.text
+env.die("Creature-0-1-209-78-4001-0000ABCE")
+assert "ReadyCheck" not in env.listRow("Witch Doctor Zum'rah").text.text, "a new copy, yet the old kills"
+# (the quest button, round four: the list swapped away leaves the guide as the button sets it; the guide shown
+# again (its turn in the round), then the list: the guide aside again, and back on leaving the dungeon)
+assert env.ns.DungeonListHere()
+env.ns.DungeonListSet(False)
+assert not env.ns.DungeonListUp() and not env.guide()
+env.ns.SetGuideShown(True)
+env.ns.DungeonListSet(True)
+assert env.ns.DungeonListUp() and not env.guide()
+# (out of the dungeon: the list gone, the guide back, nothing to go round to)
+env.enter(None)
+assert not env.ns.DungeonListUp() and env.guide() and not env.ns.DungeonListHere()
+print("12 ok: the boss list inside: a fight unfolds its notes, a win ticks it; folding, a new copy, the quest button")
+
+# 13: the demo, outside a dungeon: the list for a dungeon (the first boss ticked off), a pretend fight with the next
+# unfolds its notes, a win ticks it; off: gone; going into a dungeon ends it too
+env.module.OnSlash(env.module, "Demo Zul'Farrak")
+assert listed()[0] == "Zul'Farrak (demo)" and "ReadyCheck" in env.listRow("Antu'sul").text.text, listed()
+# (its notes unfolded and folded again by hand first: the fight still brings them up)
+zum = env.listRow("Witch Doctor Zum'rah")
+zum.scripts["OnClick"](zum)
+zum.scripts["OnClick"](zum)
+assert not any("Kill him fast" in t for t in listed())
+env.module.OnSlash(env.module, "demo fight")
+assert env.listRow("Witch Doctor Zum'rah").state == "Focused" and any("Kill him fast" in t for t in listed())
+env.module.OnSlash(env.module, "demo win")
+assert env.listRow("Witch Doctor Zum'rah").state == "Complete"
+env.module.OnSlash(env.module, "demo off")
+assert not env.ns.DungeonListUp()
+env.module.OnSlash(env.module, "demo")
+assert env.ns.DungeonListUp()
+env.enter(209)
+assert listed()[0] == "Zul'Farrak", listed()
+env.enter(None)
+print("13 ok: /kk dungeoncard demo: the list outside, a pretend fight and win; off, or a dungeon, ends it")

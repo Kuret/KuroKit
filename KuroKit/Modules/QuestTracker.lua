@@ -749,6 +749,21 @@ function ns.TrackerZoneBar(frame, nameWidth, width, right)
     return row
 end
 
+-- For the Dungeon Card's boss list, which stands in the tracker's place inside a dungeon
+-- (Modules/DungeonList.lua): a zone header's height, the room from its top to the first line under it, and a
+-- redraw of the tracker (it steps aside while the list is up: ns.DungeonListUp).
+function ns.TrackerZoneHeight()
+    if not zoneArt then ReadZoneArt() end
+    return zoneArt.height
+end
+
+function ns.TrackerZoneSpacing()
+    if not zoneArt then ReadZoneArt() end
+    return zoneArt.height + zoneArt.below + ZONE_SPACING
+end
+
+function ns.TrackerRefresh() M:Refresh() end
+
 local function ZoneRow(i)
     local row = zoneRows[i]
     if row then return row end
@@ -890,7 +905,7 @@ local function Render()
 
     if not zoneArt then ReadZoneArt() end
     local groups = Collect()
-    if #groups == 0 or M.db.collapsed or HiddenByAddon() then
+    if #groups == 0 or M.db.collapsed or HiddenByAddon() or (ns.DungeonListUp and ns.DungeonListUp()) then
         tracker:Hide()
         UpdateTimerTicker()
         PlaceItems()
@@ -1292,10 +1307,14 @@ function ns.GuideQuest(id)
     ns:OutOfCombat(GuidePoint)
 end
 
+local function ListUp() return ns.DungeonListUp and ns.DungeonListUp() or false end
+
 local function UpdateQuestButton()
-    questButton.icon:SetAtlas(M.db.collapsed and "questlog-tab-icon-quest-inactive" or "questlog-tab-icon-quest")
+    local list = ListUp()
+    questButton.icon:SetAtlas((M.db.collapsed and not list) and "questlog-tab-icon-quest-inactive"
+        or "questlog-tab-icon-quest")
     -- (the guide in the tracker's place: the dimmed glyph, in gold)
-    local guide = M.db.collapsed and Guide()
+    local guide = M.db.collapsed and not list and Guide()
     questButton.icon:SetVertexColor(1, guide and 0.82 or 1, guide and 0 or 1)
 end
 
@@ -1311,7 +1330,14 @@ local function QuestButtonTooltip(button)
     GameTooltip:SetText(Text("TRACKER_HEADER_QUESTS", "Quests"), 1, 1, 1)
     local guide = Guide()
     local line
-    if guide == nil then
+    local here = ns.DungeonListHere and ns.DungeonListHere()
+    if here and ListUp() then
+        line = "The dungeon's bosses. Click: the quest tracker"
+    elseif here and M.db.collapsed and not guide then
+        line = "Neither. Click: the dungeon's bosses"
+    elseif here and guide == nil then
+        line = "Quest tracker. Click: neither"
+    elseif guide == nil then
         line = M.db.collapsed and "Click: show the quest tracker" or "Click: hide the quest tracker"
     elseif not M.db.collapsed then
         line = "Quest tracker. Click: Polestar's guide instead"
@@ -1344,16 +1370,24 @@ local function BuildQuestButton()
     glow:SetBlendMode("ADD")
     glow:SetAlpha(0.4)
     button:SetScript("OnClick", function(self)
-        -- Round three with Polestar's guide there: the tracker, the guide, neither.
+        -- Round three with Polestar's guide there: the tracker, the guide, neither. Inside a dungeon round four,
+        -- the Dungeon Card's boss list first (Modules/DungeonList.lua): the list, the tracker, the guide, neither.
         local guide = Guide()
-        if guide == nil then
-            M.db.collapsed = not M.db.collapsed
+        local here = ns.DungeonListHere and ns.DungeonListHere()
+        if here and ListUp() then
+            ns.DungeonListSet(false)
+            M.db.collapsed = false
+            if guide ~= nil then ns.SetGuideShown(false) end
+        elseif guide == nil then
+            if here and M.db.collapsed then ns.DungeonListSet(true) else M.db.collapsed = not M.db.collapsed end
         elseif not M.db.collapsed then
             M.db.collapsed = true
             ns.SetGuideShown(true)
             guideApplied = nil
         elseif guide then
             ns.SetGuideShown(false)
+        elseif here then
+            ns.DungeonListSet(true)
         else
             M.db.collapsed = false
         end

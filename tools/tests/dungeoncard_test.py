@@ -379,3 +379,31 @@ assert line.startswith("KuroKit boss spots 1 (v0.13.0): "), line
 assert "hot~Faldrim Anvilmar~p~1~" in line and "hot~Plunder~d~266.7~0.0~10.0" in line, line
 assert "Boss spots form" in env.shared().text
 print("9 ok: /kk dungeoncard share gives the spots set by hand and those learned as one line to copy")
+
+# 10: a dungeon drawn with another's maps (a layout): one texture a floor, the credit under it; marks set by hand on
+# the maps it had before are set aside (not shown, not shared), and spots in the world aren't shared for it
+lua.execute("""return function(ns) ns.DungeonMaps[3065] = { key = "hot", layout = "art1",
+    credit = "Map: someone, somewhere", floors = { { name = "The Hall of Thanes", w = 3000, h = 2000,
+    art = "Interface\\\\AddOns\\\\KuroKit\\\\Media\\\\Dungeons\\\\HallOfThanes" } },
+    pins = { { floor = 1, x = 0.4, y = 0.6, boss = "Plunder" } } } end""")(env.ns)
+env.ns.DungeonMapHide()
+env.enter(3065)
+env.mapShow()
+assert env.ns.DungeonMapShown() == "hot"
+marks = {p.boss: p.text.text for p in env.pins().values()}
+assert marks == {"Plunder": 2}, marks   # (Faldrim's, set on the old maps: set aside)
+assert "Map: someone, somewhere" in joined(), joined()
+env.module.OnSlash(env.module, "share")
+said = list(env.printed.values())
+assert "no boss spots to share yet" in said[-1], said[-1]   # (Faldrim's old mark and Plunder's spot: not shared)
+head = [h for h in env.heads().values() if "Faldrim" in h.name.text][0]
+head.scripts["OnClick"](head, "RightButton")
+env.click()
+assert env.module.db.placed["hot"]["Faldrim Anvilmar"].layout == "art1"
+assert {p.boss for p in env.pins().values()} == {"Plunder", "Faldrim Anvilmar"}
+env.module.OnSlash(env.module, "share")
+line = env.shared().data
+assert "hot~Faldrim Anvilmar~p~1~" in line and line.split("hot~Faldrim Anvilmar~p~1~")[1].split(";")[0].endswith(
+    "~art1"), line
+assert "hot~Plunder~d~" not in line, line
+print("10 ok: a drawn map: its credit shown, old marks set aside, new ones and the share line carry its layout")

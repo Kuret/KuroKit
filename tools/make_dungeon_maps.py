@@ -21,9 +21,12 @@ What stays:
     world's corner), drawn from its tiles' minimap pictures by file ID. Their list is the instance's WDT (Map's
     WdtFileDataID, Forever's tables on wago.tools); where this client keeps it encrypted, wago.tools' copy of the
     same build's file is read (cached). The game draws the pictures itself: it has their keys.
+  - a dungeon in tools/dungeon_art.json is drawn with Santiago Reyes's maps instead (his permission for addons:
+    whole, only scaled, credit shown; tools/make_dungeon_art.py makes the textures), its spots as floor, x, y.
   - plus the marks in tools/dungeon_pins.json: bosses the journals don't place, each with where the spot came from:
       { "<dungeon key>": [ { "boss": "<Polestar's name>", "floor": n, "x": 0..1, "y": 0..1, "source": "..." },
                            { "boss": "...", "world": [x, y, z], "source": "..." } ] }
+    ("world" with a "floor": put on that floor; stacked floors can't be told apart by the spot alone)
     a spot in the world's coordinates (a spawn's x, y, z on the instance's map) is put on the floor whose box holds
     it. Each floor keeps its boxes (UiMapAssignment: a part of the world and where on the floor it is drawn), for
     the game to place you on it where it tells where you are.
@@ -50,6 +53,10 @@ OUT = os.path.join(HERE, "..", "KuroKit", "Data", "DungeonMaps.lua")
 CACHE = os.path.join(HERE, ".cache", "wago")
 EXTRA = os.path.join(HERE, "dungeon_pins.json")
 MINIMAP = os.path.join(HERE, "dungeon_minimap.json")
+ART = os.path.join(HERE, "dungeon_art.json")
+ART_PATH = "Interface\\\\AddOns\\\\KuroKit\\\\Media\\\\Dungeons\\\\"   # (as written in Lua: doubled backslashes)
+ART_W, ART_H = 3000, 2000  # (his maps' size: drawn at 3:2, whatever size the texture is)
+ART_LAYOUT = "art1"        # (marks set by hand on a map of another layout are set aside)
 FOREVER = "wowf"          # this client on wago.tools: its Map table, its files
 TILE = 1600 / 3           # yards a terrain tile
 TABLES = ["UiMap", "UiMapAssignment", "UiMapXMapArt", "UiMapArt", "UiMapArtStyleLayer", "UiMapArtTile",
@@ -171,6 +178,7 @@ def main():
     game._root()
     dungeons = dungeon_bosses.read(folder)
     extra = json.load(open(EXTRA, encoding="utf-8")) if os.path.exists(EXTRA) else {}
+    artwork = json.load(open(ART, encoding="utf-8")) if os.path.exists(ART) else {"maps": {}}
 
     uimap = {num(r["ID"]): r for r in t["UiMap"]}
     on_map = collections.defaultdict(set)              # instance map -> its dungeon UiMaps
@@ -251,6 +259,13 @@ def main():
                 if inside:
                     floors.append({"name": part.get("name") or d["name"], "minimap": True,
                                    "region": [x0, y0, x1, y1], "tiles": inside})
+        layout = None
+        if d["key"] in artwork["maps"]:
+            # (a dungeon Santiago Reyes has drawn: his maps instead, whole, one texture a floor; tools/dungeon_art.json
+            # and tools/make_dungeon_art.py. Spots on them come from dungeon_pins.json, as floor, x, y.)
+            floors = [{"name": a["name"], "art": a["file"], "w": ART_W, "h": ART_H}
+                      for a in artwork["maps"][d["key"]]]
+            layout = ART_LAYOUT
         if not floors:
             report.append("%-28s no map in this client" % d["key"])
             continue
@@ -275,8 +290,17 @@ def main():
         for pin in extra.get(d["key"], []):
             if pin["boss"] in placed:
                 continue
+            if "world" in pin and layout:
+                report.append("  ! %s: %s's world spot can't go on a drawn map" % (d["key"], pin["boss"]))
+                continue
             if "world" in pin:
-                spot = place(floors, *pin["world"])
+                # (a floor given with it: put on that floor; floors stacked over one another can't be told apart
+                # by the spot alone)
+                if "floor" in pin and pin["floor"] <= len(floors):
+                    got = place([floors[pin["floor"] - 1]], *pin["world"][:2])
+                    spot = got and (pin["floor"], got[1], got[2])
+                else:
+                    spot = place(floors, *pin["world"])
                 if not spot:
                     report.append("  ! %s: %s's world spot is on none of its floors" % (d["key"], pin["boss"]))
                     continue
@@ -287,9 +311,11 @@ def main():
                 pins.append({"floor": floor, "x": round(x, 4), "y": round(y, 4), "boss": pin["boss"]})
                 placed.add(pin["boss"])
         missing = [b["name"] for b in d["bosses"] if b["name"] not in placed and not b.get("role")]
-        out.append({"key": d["key"], "map": m, "name": d["name"], "floors": floors, "pins": pins})
+        out.append({"key": d["key"], "map": m, "name": d["name"], "floors": floors, "pins": pins,
+                    "layout": layout})
         report.append("%-28s %d floor(s)%s, %2d of %2d bosses placed%s" % (
-            d["key"], len(floors), " from minimap pictures" if floors[0].get("minimap") else "",
+            d["key"], len(floors), " from minimap pictures" if floors[0].get("minimap") else
+            " (Santiago Reyes's maps)" if layout else "",
             len(pins), len(d["bosses"]),
             ("; not placed: " + ", ".join(missing)) if missing else ""))
 
@@ -305,12 +331,23 @@ def main():
            '--       u1, v1 }: a part of the world (x north, y west) and where on the floor it is drawn } } },',
            '--       pins = { { floor, x, y (0..1), boss } } }',
            '--   a floor of the game\'s minimap pictures (a dungeon it has no map of): { name, minimap = true,',
-           '--       region = { x0, y0, x1, y1 } (terrain tiles: x east, y south), tiles = { [x * 64 + y] = file ID } }',
+           '--       region = { x0, y0, x1, y1 } (terrain tiles: x east, y south),',
+           '--       tiles = { [x * 64 + y] = file ID } }',
+           '--   a dungeon with layout = "%s": its floors are Santiago Reyes\'s maps (Atlas de Azeroth: Forever,' % (
+               ART_LAYOUT),
+           '--       used whole as his terms ask; Media/Dungeons/NOTICE.md): { name, art = texture, w, h }; its pins',
+           '--       are on those maps; credit = the line shown with them',
            'local _, ns = ...', 'ns.DungeonMaps = {']
     for d in out:
         lua.append('    [%d] = { key = "%s", -- %s' % (d["map"], d["key"], d["name"]))
+        if d["layout"]:
+            lua.append('        layout = "%s", credit = %s,' % (d["layout"], json.dumps(artwork["credit"])))
         lua.append('        floors = {')
         for f in d["floors"]:
+            if f.get("art"):
+                lua.append('            { name = %s, w = %d, h = %d,' % (json.dumps(f["name"]), f["w"], f["h"]))
+                lua.append('                art = "%s%s" },' % (ART_PATH, f["art"]))
+                continue
             if f.get("minimap"):
                 lua.append('            { name = %s, minimap = true, region = { %s },'
                            % (json.dumps(f["name"]), ", ".join("%g" % v for v in f["region"])))

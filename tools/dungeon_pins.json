@@ -2,35 +2,38 @@
   "kroldok-stronghold": [
     {
       "boss": "Slavecrusher Grox",
-      "world": [
-        -7575.5,
-        -3817.5
-      ],
-      "source": "Wowhead's WoW Forever page of npc 258966 (its spawn on Eastern Kingdoms at 56.3, 64.1)"
+      "floor": 1,
+      "x": 0.26,
+      "y": 0.769,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
     },
     {
       "boss": "Twilight Commander Zarmok",
-      "world": [
-        -7458.2,
-        -4028.7
-      ],
-      "source": "Wowhead's WoW Forever page of npc 258972 (its spawn on Eastern Kingdoms at 56.9, 63.6)"
+      "floor": 1,
+      "x": 0.411,
+      "y": 0.729,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Handler Ashka",
+      "floor": 1,
+      "x": 0.621,
+      "y": 0.527,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
     },
     {
       "boss": "Nar'gurk",
-      "world": [
-        -7293.9,
-        -4028.7
-      ],
-      "source": "Wowhead's WoW Forever page of npc 258964 (its spawn on Eastern Kingdoms at 56.9, 62.9)"
+      "floor": 1,
+      "x": 0.375,
+      "y": 0.571,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
     },
     {
-      "boss": "Kroog",
-      "world": [
-        -7082.7,
-        -4239.9
-      ],
-      "source": "Wowhead's WoW Forever page of npc 262716 (its spawn on Eastern Kingdoms at 57.5, 62.0)"
+      "boss": "Overseer Mugg",
+      "floor": 1,
+      "x": 0.685,
+      "y": 0.204,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
     }
   ],
   "ragefire-chasm": [
@@ -127,6 +130,27 @@
         -33.9
       ],
       "source": "cmangos classic-db (GPL-3.0), creature spawn 3400091"
+    },
+    {
+      "boss": "Dextren Ward",
+      "floor": 1,
+      "x": 0.217,
+      "y": 0.263,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Targorr the Dread",
+      "floor": 1,
+      "x": 0.424,
+      "y": 0.464,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Bruegal Ironknuckle",
+      "floor": 1,
+      "x": 0.325,
+      "y": 0.412,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
     }
   ],
   "razorfen-kraul": [
@@ -230,6 +254,27 @@
         32.6
       ],
       "source": "cmangos classic-db (GPL-3.0), creature spawn 1890007"
+    },
+    {
+      "boss": "Fallen Champion",
+      "floor": 1,
+      "x": 0.276,
+      "y": 0.559,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Ironspine",
+      "floor": 1,
+      "x": 0.433,
+      "y": 0.68,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Azshir the Sleepless",
+      "floor": 1,
+      "x": 0.258,
+      "y": 0.669,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
     }
   ],
   "razorfen-downs": [
@@ -241,6 +286,13 @@
         28.8
       ],
       "source": "cmangos classic-db (GPL-3.0), creature spawn 1290255"
+    },
+    {
+      "boss": "Plaguemaw the Rotting",
+      "floor": 1,
+      "x": 0.461,
+      "y": 0.23,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
     }
   ],
   "zulfarrak": [
@@ -261,6 +313,27 @@
         46.0
       ],
       "source": "cmangos classic-db (GPL-3.0), creature spawn 2090251"
+    },
+    {
+      "boss": "Shadowpriest Sezz'ziz",
+      "floor": 1,
+      "x": 0.294,
+      "y": 0.168,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    },
+    {
+      "boss": "Dustwraith",
+      "floor": 1,
+      "x": 0.327,
+      "y": 0.182,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    },
+    {
+      "boss": "Sandarr Dunereaver",
+      "floor": 1,
+      "x": 0.524,
+      "y": 0.428,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
     }
   ],
   "sunken-temple": [
@@ -299,6 +372,27 @@
         -88.1
       ],
       "source": "cmangos classic-db (GPL-3.0), creature spawn 1090004"
+    },
+    {
+      "boss": "Atal'alarion",
+      "floor": 1,
+      "x": 0.499,
+      "y": 0.455,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    },
+    {
+      "boss": "Dreamscythe",
+      "floor": 1,
+      "x": 0.472,
+      "y": 0.419,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    },
+    {
+      "boss": "Weaver",
+      "floor": 1,
+      "x": 0.526,
+      "y": 0.419,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
     }
   ],
   "stratholme": [
@@ -328,6 +422,27 @@
         131.0
       ],
       "source": "cmangos classic-db (GPL-3.0), creature spawn 3290598"
+    },
+    {
+      "boss": "Ezra Grimm",
+      "floor": 1,
+      "x": 0.558,
+      "y": 0.684,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    },
+    {
+      "boss": "Crimson Hammersmith",
+      "floor": 1,
+      "x": 0.127,
+      "y": 0.483,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    },
+    {
+      "boss": "Skul",
+      "floor": 1,
+      "x": 0.574,
+      "y": 0.652,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
     }
   ],
   "zulgurub": [
@@ -395,5 +510,564 @@
       "source": "cmangos classic-db (GPL-3.0), creature spawn 3090716"
     }
   ],
-  "_": "Bosses' spots the journals don't give. Spots from cmangos classic-db (GPL-3.0; only the positions were taken, from its dump read as text, kept away from the game) are kept only for dungeons where they agreed with the journals' marks or were checked on the map pictures (2026-12-07); dropped for multi-floor dungeons where they landed on the wrong floor."
+  "_": "Bosses' spots the journals don't give. Spots from cmangos classic-db (GPL-3.0; only the positions were taken, from its dump read as text, kept away from the game) are kept only for dungeons where they agreed with the journals' marks or were checked on the map pictures (2026-12-07); dropped for multi-floor dungeons where they landed on the wrong floor. Spots from Naowh Forever's dungeon journal (positions only, taken with the user's go-ahead 2026-12-07): the classic dungeons' where its floors matched the journals' marks or were checked on the pictures; this client's own dungeons as it has them, on Santiago Reyes's maps, which those dungeons now show too (tools/dungeon_art.json; the same maps its positions were set on).",
+  "blackfathom-deeps": [
+    {
+      "boss": "Baron Aquanis",
+      "floor": 2,
+      "x": 0.42,
+      "y": 0.72,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    },
+    {
+      "boss": "Lorgus Jett",
+      "floor": 2,
+      "x": 0.325,
+      "y": 0.7,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    }
+  ],
+  "dire-maul": [
+    {
+      "boss": "Lord Hel'nurath",
+      "floor": 4,
+      "x": 0.306,
+      "y": 0.652,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    }
+  ],
+  "maraudon": [
+    {
+      "boss": "Meshlok the Harvester",
+      "floor": 1,
+      "x": 0.243,
+      "y": 0.708,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    }
+  ],
+  "uldaman": [
+    {
+      "boss": "Baelog",
+      "floor": 1,
+      "x": 0.585,
+      "y": 0.921,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    },
+    {
+      "boss": "Eric \"The Swift\"",
+      "floor": 1,
+      "x": 0.585,
+      "y": 0.921,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    },
+    {
+      "boss": "Olaf",
+      "floor": 1,
+      "x": 0.585,
+      "y": 0.921,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    }
+  ],
+  "wailing-caverns": [
+    {
+      "boss": "Deviate Faerie Dragon",
+      "floor": 1,
+      "x": 0.674,
+      "y": 0.373,
+      "source": "Naowh Forever's dungeon journal (its positions only), its floors matched to the journals' marks"
+    }
+  ],
+  "scholomance": [
+    {
+      "boss": "Kirtonos",
+      "floor": 1,
+      "x": 0.651,
+      "y": 0.602,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Jandice Barov",
+      "floor": 2,
+      "x": 0.604,
+      "y": 0.177,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Rattlegore",
+      "floor": 2,
+      "x": 0.483,
+      "y": 0.262,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Instructor Malicia",
+      "floor": 3,
+      "x": 0.191,
+      "y": 0.316,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Doctor Theolen Krastinov",
+      "floor": 3,
+      "x": 0.503,
+      "y": 0.748,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Lorekeeper Polkelt",
+      "floor": 3,
+      "x": 0.81,
+      "y": 0.32,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "The Ravenian",
+      "floor": 4,
+      "x": 0.237,
+      "y": 0.322,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Lord Alexei Barov",
+      "floor": 4,
+      "x": 0.506,
+      "y": 0.823,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Lady Illucia Barov",
+      "floor": 4,
+      "x": 0.822,
+      "y": 0.322,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    },
+    {
+      "boss": "Darkmaster Gandling",
+      "floor": 4,
+      "x": 0.502,
+      "y": 0.331,
+      "source": "Naowh Forever's dungeon journal (its positions only), checked on the map pictures"
+    }
+  ],
+  "ruins-of-lordaeron": [
+    {
+      "boss": "Witherfang",
+      "floor": 1,
+      "x": 0.707,
+      "y": 0.369,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "The Abandoned",
+      "floor": 1,
+      "x": 0.403,
+      "y": 0.522,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Rath'mael",
+      "floor": 1,
+      "x": 0.477,
+      "y": 0.626,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Lordaeron Captain",
+      "floor": 1,
+      "x": 0.349,
+      "y": 0.378,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Viktor the Vile",
+      "floor": 1,
+      "x": 0.382,
+      "y": 0.666,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Bjork",
+      "floor": 1,
+      "x": 0.407,
+      "y": 0.425,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    }
+  ],
+  "the-drowned-city": [
+    {
+      "boss": "Zul'Alai",
+      "floor": 1,
+      "x": 0.697,
+      "y": 0.572,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Var'Taka",
+      "floor": 1,
+      "x": 0.514,
+      "y": 0.689,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Captain Dreadrise",
+      "floor": 1,
+      "x": 0.546,
+      "y": 0.344,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Deathless Guardians",
+      "floor": 1,
+      "x": 0.349,
+      "y": 0.536,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Primeval Elemental",
+      "floor": 1,
+      "x": 0.618,
+      "y": 0.672,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Min'loth the Serpent",
+      "floor": 1,
+      "x": 0.196,
+      "y": 0.539,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    }
+  ],
+  "alcaz-prison": [
+    {
+      "boss": "Overseer Wrex",
+      "floor": 1,
+      "x": 0.642,
+      "y": 0.338,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Tidemistress Ca'zass",
+      "floor": 1,
+      "x": 0.355,
+      "y": 0.714,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "The Questioner",
+      "floor": 1,
+      "x": 0.247,
+      "y": 0.173,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Katerina the Cleaner",
+      "floor": 2,
+      "x": 0.39,
+      "y": 0.715,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Blazeroar",
+      "floor": 2,
+      "x": 0.661,
+      "y": 0.714,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    }
+  ],
+  "the-hall-of-thanes": [
+    {
+      "boss": "Faldrim Anvilmar",
+      "floor": 1,
+      "x": 0.505,
+      "y": 0.669,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Plunder",
+      "floor": 1,
+      "x": 0.508,
+      "y": 0.512,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Infurnus",
+      "floor": 1,
+      "x": 0.717,
+      "y": 0.494,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Durgen Dirgehammer",
+      "floor": 1,
+      "x": 0.507,
+      "y": 0.169,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    }
+  ],
+  "shadowfang-keep": [
+    {
+      "boss": "Rethilgore",
+      "world": [
+        -252.1,
+        2123.1,
+        81.2
+      ],
+      "floor": 1,
+      "source": "cmangos classic-db (GPL-3.0), creature spawn position, put on the floor its room is on (by Naowh Forever's floor names, checked on the map pictures)"
+    },
+    {
+      "boss": "Razorclaw the Butcher",
+      "world": [
+        -202.6,
+        2258.0,
+        76.3
+      ],
+      "floor": 2,
+      "source": "cmangos classic-db (GPL-3.0), creature spawn position, put on the floor its room is on (by Naowh Forever's floor names, checked on the map pictures)"
+    },
+    {
+      "boss": "Odo the Blindwatcher",
+      "world": [
+        -236.7,
+        2146.1,
+        100.1
+      ],
+      "floor": 7,
+      "source": "cmangos classic-db (GPL-3.0), creature spawn position, put on the floor its room is on (by Naowh Forever's floor names, checked on the map pictures)"
+    },
+    {
+      "boss": "Fenrus the Devourer",
+      "world": [
+        -135.6,
+        2168.7,
+        128.8
+      ],
+      "floor": 4,
+      "source": "cmangos classic-db (GPL-3.0), creature spawn position, put on the floor its room is on (by Naowh Forever's floor names, checked on the map pictures)"
+    },
+    {
+      "boss": "Wolf Master Nandos",
+      "world": [
+        -120.7,
+        2162.0,
+        155.8
+      ],
+      "floor": 5,
+      "source": "cmangos classic-db (GPL-3.0), creature spawn position, put on the floor its room is on (by Naowh Forever's floor names, checked on the map pictures)"
+    },
+    {
+      "boss": "Archmage Arugal",
+      "world": [
+        -76.8,
+        2152.4,
+        155.8
+      ],
+      "floor": 6,
+      "source": "cmangos classic-db (GPL-3.0), creature spawn position, put on the floor its room is on (by Naowh Forever's floor names, checked on the map pictures)"
+    }
+  ],
+  "excavation-site-wetlands": [
+    {
+      "boss": "Saltspine",
+      "floor": 1,
+      "x": 0.5,
+      "y": 0.394,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Shadetooth",
+      "floor": 1,
+      "x": 0.34,
+      "y": 0.47,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Relic Guardian",
+      "floor": 1,
+      "x": 0.341,
+      "y": 0.66,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Highland Horror",
+      "floor": 1,
+      "x": 0.081,
+      "y": 0.374,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    }
+  ],
+  "city-of-dalaran": [
+    {
+      "boss": "Arcane Anomaly",
+      "floor": 1,
+      "x": 0.517,
+      "y": 0.859,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Fel Ancient",
+      "floor": 1,
+      "x": 0.515,
+      "y": 0.581,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Mana Devourer",
+      "floor": 1,
+      "x": 0.36,
+      "y": 0.833,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Unstable Sentinel",
+      "floor": 1,
+      "x": 0.593,
+      "y": 0.431,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Shade of the Archmage",
+      "floor": 1,
+      "x": 0.5,
+      "y": 0.248,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Lyn the Ignored",
+      "floor": 2,
+      "x": 0.7,
+      "y": 0.174,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Atrexis the Grave Knight",
+      "floor": 2,
+      "x": 0.545,
+      "y": 0.51,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    }
+  ],
+  "the-shapers-terrace": [
+    {
+      "boss": "Titanosaur",
+      "floor": 1,
+      "x": 0.114,
+      "y": 0.446,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Venomridge",
+      "floor": 1,
+      "x": 0.404,
+      "y": 0.659,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Thunderhoof",
+      "floor": 1,
+      "x": 0.578,
+      "y": 0.74,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Direhorn Matriarch",
+      "floor": 1,
+      "x": 0.87,
+      "y": 0.562,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Cinder",
+      "floor": 1,
+      "x": 0.131,
+      "y": 0.66,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Bolt",
+      "floor": 1,
+      "x": 0.4,
+      "y": 0.674,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Snowtalon",
+      "floor": 1,
+      "x": 0.122,
+      "y": 0.113,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Vitrix",
+      "floor": 1,
+      "x": 0.535,
+      "y": 0.229,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Nanaya",
+      "floor": 1,
+      "x": 0.758,
+      "y": 0.621,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    }
+  ],
+  "blackmaw-hold": [
+    {
+      "boss": "Impaan the Imprisoner",
+      "floor": 1,
+      "x": 0.424,
+      "y": 0.7,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Moontouched Wanderer",
+      "floor": 1,
+      "x": 0.589,
+      "y": 0.842,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Bonesnout the Unbroken",
+      "floor": 1,
+      "x": 0.711,
+      "y": 0.773,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Withermaw",
+      "floor": 2,
+      "x": 0.715,
+      "y": 0.269,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Unbound Spirit",
+      "floor": 3,
+      "x": 0.585,
+      "y": 0.35,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Elder Shaman Bloodmane",
+      "floor": 4,
+      "x": 0.447,
+      "y": 0.363,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Blackmaw Behemoth",
+      "floor": 5,
+      "x": 0.558,
+      "y": 0.347,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    },
+    {
+      "boss": "Varrox Bleakhoof",
+      "floor": 6,
+      "x": 0.638,
+      "y": 0.586,
+      "source": "Naowh Forever's dungeon journal (its positions only), placed on Santiago Reyes's map of the same floor"
+    }
+  ]
 }

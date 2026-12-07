@@ -36,7 +36,9 @@
 -- then on where the data has none (tools/dungeon_spots.py reads them out for
 -- tools/dungeon_pins.json). A mark can be set by hand too: right-click a boss
 -- on the card, then click its spot on the map (db.placed[dungeon][boss] =
--- { floor, x, y, at }, over any other; right-click the mark to take it away).
+-- { floor, x, y, at, layout }, over any other; right-click the mark to take
+-- it away; a mark set on maps the dungeon no longer has, another layout, is
+-- set aside: neither shown nor shared).
 -- Sharing: /kk dungeoncard share shows those spots (the ones KuroKit's data
 -- doesn't have, and every one set by hand) as one line of text to copy, to
 -- paste in KuroKit's "Boss spots" issue form: dungeon, boss and place only,
@@ -208,19 +210,26 @@ local hinted                             -- the hint about sharing said this ses
 -- The spots kept in game worth sharing: those set by hand (a correction too), and those learned where KuroKit's
 -- data has no mark. -> { "key~boss~p~floor~x~y" or "key~boss~d~x~y~z", ... }
 local function Shareable()
-    local out, have = {}, {}
+    local out, have, layout = {}, {}, {}
     for _, data in pairs(ns.DungeonMaps or {}) do
         for _, pin in ipairs(data.pins or {}) do have[data.key .. "~" .. pin.boss] = true end
+        layout[data.key] = data.layout
     end
     local function Clean(s) return (tostring(s):gsub("[~;|]", " ")) end
     for key, bosses in pairs(M.db.placed or {}) do
         for boss, at in pairs(bosses) do
-            out[#out + 1] = ("%s~%s~p~%d~%.4f~%.4f"):format(Clean(key), Clean(boss), at.floor, at.x, at.y)
+            -- (a mark set on the maps this dungeon had before: on another picture, so not shared)
+            if at.layout == layout[key] then
+                out[#out + 1] = ("%s~%s~p~%d~%.4f~%.4f%s"):format(Clean(key), Clean(boss), at.floor, at.x, at.y,
+                    at.layout and ("~" .. Clean(at.layout)) or "")
+            end
         end
     end
     for key, bosses in pairs(M.db.spots or {}) do
-        for boss, at in pairs(bosses) do
+        -- (a spot in the world: of no use for a dungeon drawn with another's maps, which have no world in them)
+        for boss, at in pairs(layout[key] and {} or bosses) do
             local placed = M.db.placed and M.db.placed[key] and M.db.placed[key][boss]
+            if placed and placed.layout ~= layout[key] then placed = nil end
             if not placed and not have[key .. "~" .. boss] then
                 out[#out + 1] = ("%s~%s~d~%.1f~%.1f~%.1f"):format(Clean(key), Clean(boss), at.x, at.y, at.z or 0)
             end
@@ -428,7 +437,8 @@ MapUp = function()
         onPlace = function(boss, floor, x, y)
             M.db.placed = M.db.placed or {}
             M.db.placed[key] = M.db.placed[key] or {}
-            M.db.placed[key][boss] = { floor = floor, x = x, y = y, at = time() }
+            M.db.placed[key][boss] = { floor = floor, x = x, y = y, at = time(),
+                layout = ns.DungeonMapLayoutOf and ns.DungeonMapLayoutOf(key) or nil }
             Hint()
             MapUp()
         end,

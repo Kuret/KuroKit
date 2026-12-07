@@ -8,7 +8,11 @@
 --       u1, v1 }: a part of the world (x north, y west) and where on the floor it is drawn } } },
 --       pins = { { floor, x, y (0..1), boss } } }
 --   a floor of the game's minimap pictures (a dungeon it has no map of): { name, minimap = true,
---       region = { x0, y0, x1, y1 } (terrain tiles: x east, y south), tiles = { [x * 64 + y] = file ID } }
+--       region = { x0, y0, x1, y1 } (terrain tiles: x east, y south),
+--       tiles = { [x * 64 + y] = file ID } }
+--   a dungeon with layout = "art1": its floors are Santiago Reyes's maps (Atlas de Azeroth: Forever,
+--       used whole as his terms ask; Media/Dungeons/NOTICE.md): { name, art = texture, w, h }; its pins
+--       are on those maps; credit = the line shown with them
 local _, ns = ...
 ns.DungeonMaps = {
     [389] = { key = "ragefire-chasm", -- Ragefire Chasm
@@ -31,25 +35,31 @@ ns.DungeonMaps = {
         },
     },
     [3065] = { key = "the-hall-of-thanes", -- The Hall of Thanes
+        layout = "art1", credit = "Map: Santiago Reyes, Atlas de Azeroth: Forever (sreyesmaps.com)",
         floors = {
-            { name = "The Hall of Thanes", minimap = true, region = { 31.4, 30.75, 32.6, 32.3 },
-                tiles = {
-                    [2014] = 7726086, [2015] = 7726140, [2016] = 7726194, [2078] = 7726092, [2079] = 7726146,
-                    [2080] = 7726200,
-                } },
+            { name = "The Hall of Thanes", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\HallOfThanes" },
         },
         pins = {
+            { floor = 1, x = 0.505, y = 0.669, boss = "Faldrim Anvilmar" },
+            { floor = 1, x = 0.508, y = 0.512, boss = "Plunder" },
+            { floor = 1, x = 0.717, y = 0.494, boss = "Infurnus" },
+            { floor = 1, x = 0.507, y = 0.169, boss = "Durgen Dirgehammer" },
         },
     },
     [2999] = { key = "ruins-of-lordaeron", -- Ruins of Lordaeron
+        layout = "art1", credit = "Map: Santiago Reyes, Atlas de Azeroth: Forever (sreyesmaps.com)",
         floors = {
-            { name = "Ruins of Lordaeron", minimap = true, region = { 30.85, 28.3, 32.25, 29.65 },
-                tiles = {
-                    [1948] = 7255730, [1949] = 7255748, [2012] = 7255736, [2013] = 7255754, [2076] = 7255742,
-                    [2077] = 7255760,
-                } },
+            { name = "Ruins of Lordaeron", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\RuinsOfLordaeron" },
         },
         pins = {
+            { floor = 1, x = 0.707, y = 0.369, boss = "Witherfang" },
+            { floor = 1, x = 0.403, y = 0.522, boss = "The Abandoned" },
+            { floor = 1, x = 0.477, y = 0.626, boss = "Rath'mael" },
+            { floor = 1, x = 0.349, y = 0.378, boss = "Lordaeron Captain" },
+            { floor = 1, x = 0.382, y = 0.666, boss = "Viktor the Vile" },
+            { floor = 1, x = 0.407, y = 0.425, boss = "Bjork" },
         },
     },
     [36] = { key = "deadmines", -- Deadmines
@@ -108,6 +118,7 @@ ns.DungeonMaps = {
             { floor = 1, x = 0.6161, y = 0.5389, boss = "Lord Serpentis" },
             { floor = 1, x = 0.5546, y = 0.4652, boss = "Verdan the Everliving" },
             { floor = 1, x = 0.3456, y = 0.1373, boss = "Mutanus the Devourer" },
+            { floor = 1, x = 0.674, y = 0.373, boss = "Deviate Faerie Dragon" },
         },
     },
     [33] = { key = "shadowfang-keep", -- Shadowfang Keep
@@ -184,6 +195,12 @@ ns.DungeonMaps = {
         pins = {
             { floor = 2, x = 0.3044, y = 0.774, boss = "Baron Silverlaine" },
             { floor = 1, x = 0.2804, y = 0.5973, boss = "Commander Springvale" },
+            { floor = 1, x = 0.6615, y = 0.7115, boss = "Rethilgore" },
+            { floor = 2, x = 0.4802, y = 0.2895, boss = "Razorclaw the Butcher" },
+            { floor = 7, x = 0.551, y = 0.7715, boss = "Odo the Blindwatcher" },
+            { floor = 4, x = 0.5741, y = 0.4331, boss = "Fenrus the Devourer" },
+            { floor = 5, x = 0.6181, y = 0.2864, boss = "Wolf Master Nandos" },
+            { floor = 6, x = 0.6391, y = 0.2005, boss = "Archmage Arugal" },
         },
     },
     [48] = { key = "blackfathom-deeps", -- Blackfathom Deeps
@@ -223,6 +240,8 @@ ns.DungeonMaps = {
             { floor = 3, x = 0.5866, y = 0.309, boss = "Old Serra'kis" },
             { floor = 2, x = 0.5239, y = 0.8082, boss = "Twilight Lord Kelris" },
             { floor = 2, x = 0.8552, y = 0.8642, boss = "Aku'mai" },
+            { floor = 2, x = 0.42, y = 0.72, boss = "Baron Aquanis" },
+            { floor = 2, x = 0.325, y = 0.7, boss = "Lorgus Jett" },
         },
     },
     [34] = { key = "stormwind-stockade", -- Stormwind Stockade
@@ -241,17 +260,40 @@ ns.DungeonMaps = {
             { floor = 1, x = 0.6921, y = 0.3094, boss = "Kam Deepfury" },
             { floor = 1, x = 0.7818, y = 0.4566, boss = "Hamhock" },
             { floor = 1, x = 0.8574, y = 0.5101, boss = "Bazil Thredd" },
+            { floor = 1, x = 0.217, y = 0.263, boss = "Dextren Ward" },
+            { floor = 1, x = 0.424, y = 0.464, boss = "Targorr the Dread" },
+            { floor = 1, x = 0.325, y = 0.412, boss = "Bruegal Ironknuckle" },
+        },
+    },
+    [2998] = { key = "excavation-site-wetlands", -- Excavation Site: Wetlands
+        layout = "art1", credit = "Map: Santiago Reyes, Atlas de Azeroth: Forever (sreyesmaps.com)",
+        floors = {
+            { name = "Excavation Site", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\ExcavationSite" },
+        },
+        pins = {
+            { floor = 1, x = 0.5, y = 0.394, boss = "Saltspine" },
+            { floor = 1, x = 0.34, y = 0.47, boss = "Shadetooth" },
+            { floor = 1, x = 0.341, y = 0.66, boss = "Relic Guardian" },
+            { floor = 1, x = 0.081, y = 0.374, boss = "Highland Horror" },
         },
     },
     [2959] = { key = "city-of-dalaran", -- City of Dalaran
+        layout = "art1", credit = "Map: Santiago Reyes, Atlas de Azeroth: Forever (sreyesmaps.com)",
         floors = {
-            { name = "City of Dalaran", minimap = true, region = { 30.65, 30.85, 32.05, 32.25 },
-                tiles = {
-                    [1950] = 6982326, [1951] = 6982332, [1952] = 6982439, [2014] = 6982322, [2015] = 6982328,
-                    [2016] = 6982441, [2078] = 6982391, [2079] = 6982395, [2080] = 6982489,
-                } },
+            { name = "City of Dalaran", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\Dalaran1" },
+            { name = "The Underbelly", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\Dalaran2" },
         },
         pins = {
+            { floor = 1, x = 0.517, y = 0.859, boss = "Arcane Anomaly" },
+            { floor = 1, x = 0.515, y = 0.581, boss = "Fel Ancient" },
+            { floor = 1, x = 0.36, y = 0.833, boss = "Mana Devourer" },
+            { floor = 1, x = 0.593, y = 0.431, boss = "Unstable Sentinel" },
+            { floor = 1, x = 0.5, y = 0.248, boss = "Shade of the Archmage" },
+            { floor = 2, x = 0.7, y = 0.174, boss = "Lyn the Ignored" },
+            { floor = 2, x = 0.545, y = 0.51, boss = "Atrexis the Grave Knight" },
         },
     },
     [90] = { key = "gnomeregan", -- Gnomeregan
@@ -374,17 +416,26 @@ ns.DungeonMaps = {
             { floor = 4, x = 0.5541, y = 0.261, boss = "High Inquisitor Fairbanks" },
             { floor = 4, x = 0.4904, y = 0.1689, boss = "High Inquisitor Whitemane" },
             { floor = 4, x = 0.4914, y = 0.2717, boss = "Scarlet Commander Mograine" },
+            { floor = 1, x = 0.276, y = 0.559, boss = "Fallen Champion" },
+            { floor = 1, x = 0.433, y = 0.68, boss = "Ironspine" },
+            { floor = 1, x = 0.258, y = 0.669, boss = "Azshir the Sleepless" },
         },
     },
     [2970] = { key = "the-drowned-city", -- The Drowned City
+        layout = "art1", credit = "Map: Santiago Reyes, Atlas de Azeroth: Forever (sreyesmaps.com)",
         floors = {
-            { name = "The Drowned City", minimap = true, region = { 25.35, 56, 28.3, 57.95 },
-                tiles = {
-                    [1656] = 7557517, [1657] = 7557523, [1720] = 7557519, [1721] = 7557525, [1784] = 7557521,
-                    [1785] = 7557527, [1848] = 7557587, [1849] = 7557591,
-                } },
+            { name = "The Drowned City", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\DrownedCity1" },
+            { name = "Atal'Byzal", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\DrownedCity2" },
         },
         pins = {
+            { floor = 1, x = 0.697, y = 0.572, boss = "Zul'Alai" },
+            { floor = 1, x = 0.514, y = 0.689, boss = "Var'Taka" },
+            { floor = 1, x = 0.546, y = 0.344, boss = "Captain Dreadrise" },
+            { floor = 1, x = 0.349, y = 0.536, boss = "Deathless Guardians" },
+            { floor = 1, x = 0.618, y = 0.672, boss = "Primeval Elemental" },
+            { floor = 1, x = 0.196, y = 0.539, boss = "Min'loth the Serpent" },
         },
     },
     [129] = { key = "razorfen-downs", -- Razorfen Downs
@@ -405,22 +456,21 @@ ns.DungeonMaps = {
             { floor = 1, x = 0.3429, y = 0.668, boss = "Glutton" },
             { floor = 1, x = 0.4454, y = 0.6045, boss = "Amnennar the Coldbringer" },
             { floor = 1, x = 0.5295, y = 0.6723, boss = "Ragglesnout" },
+            { floor = 1, x = 0.461, y = 0.23, boss = "Plaguemaw the Rotting" },
         },
     },
     [3039] = { key = "kroldok-stronghold", -- Krol'dok Stronghold
+        layout = "art1", credit = "Map: Santiago Reyes, Atlas de Azeroth: Forever (sreyesmaps.com)",
         floors = {
-            { name = "Krol'dok Stronghold", minimap = true, region = { 38.95, 44.5, 41.2, 46.6 },
-                tiles = {
-                    [2476] = 7540085, [2477] = 7540093, [2478] = 7540101, [2540] = 7540087, [2541] = 7540095,
-                    [2542] = 7540103, [2604] = 7540089, [2605] = 7540097, [2606] = 7540105, [2668] = 7540091,
-                    [2669] = 7540099, [2670] = 7540107,
-                } },
+            { name = "Krol'dok Stronghold", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\Kroldok" },
         },
         pins = {
-            { floor = 1, x = 0.0924, y = 0.8115, boss = "Slavecrusher Grox" },
-            { floor = 1, x = 0.2684, y = 0.7067, boss = "Twilight Commander Zarmok" },
-            { floor = 1, x = 0.2684, y = 0.56, boss = "Nar'gurk" },
-            { floor = 1, x = 0.4444, y = 0.3715, boss = "Kroog" },
+            { floor = 1, x = 0.26, y = 0.769, boss = "Slavecrusher Grox" },
+            { floor = 1, x = 0.411, y = 0.729, boss = "Twilight Commander Zarmok" },
+            { floor = 1, x = 0.621, y = 0.527, boss = "Handler Ashka" },
+            { floor = 1, x = 0.375, y = 0.571, boss = "Nar'gurk" },
+            { floor = 1, x = 0.685, y = 0.204, boss = "Overseer Mugg" },
         },
     },
     [70] = { key = "uldaman", -- Uldaman
@@ -453,6 +503,9 @@ ns.DungeonMaps = {
             { floor = 1, x = 0.2678, y = 0.3279, boss = "Galgann Firehammer" },
             { floor = 1, x = 0.2199, y = 0.2561, boss = "Grimlok" },
             { floor = 2, x = 0.5533, y = 0.5041, boss = "Archaedas" },
+            { floor = 1, x = 0.585, y = 0.921, boss = "Baelog" },
+            { floor = 1, x = 0.585, y = 0.921, boss = "Eric \"The Swift\"" },
+            { floor = 1, x = 0.585, y = 0.921, boss = "Olaf" },
         },
     },
     [209] = { key = "zulfarrak", -- Zul'Farrak
@@ -477,6 +530,9 @@ ns.DungeonMaps = {
             { floor = 1, x = 0.2964, y = 0.1742, boss = "Nekrum Gutchewer" },
             { floor = 1, x = 0.5376, y = 0.373, boss = "Zerillis" },
             { floor = 1, x = 0.2422, y = 0.1791, boss = "Sandfury Executioner" },
+            { floor = 1, x = 0.294, y = 0.168, boss = "Shadowpriest Sezz'ziz" },
+            { floor = 1, x = 0.327, y = 0.182, boss = "Dustwraith" },
+            { floor = 1, x = 0.524, y = 0.428, boss = "Sandarr Dunereaver" },
         },
     },
     [349] = { key = "maraudon", -- Maraudon
@@ -509,16 +565,23 @@ ns.DungeonMaps = {
             { floor = 2, x = 0.4085, y = 0.4877, boss = "Landslide" },
             { floor = 2, x = 0.4139, y = 0.8176, boss = "Rotgrip" },
             { floor = 2, x = 0.2582, y = 0.7889, boss = "Princess Theradras" },
+            { floor = 1, x = 0.243, y = 0.708, boss = "Meshlok the Harvester" },
         },
     },
     [2994] = { key = "alcaz-prison", -- Alcaz Prison
+        layout = "art1", credit = "Map: Santiago Reyes, Atlas de Azeroth: Forever (sreyesmaps.com)",
         floors = {
-            { name = "Alcaz Prison", minimap = true, region = { 26.3, 48.29, 26.82, 48.78 },
-                tiles = {
-                    [1712] = 7250238,
-                } },
+            { name = "Main Unit", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\AlcazPrison1" },
+            { name = "Maximum Security Unit", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\AlcazPrison2" },
         },
         pins = {
+            { floor = 1, x = 0.642, y = 0.338, boss = "Overseer Wrex" },
+            { floor = 1, x = 0.355, y = 0.714, boss = "Tidemistress Ca'zass" },
+            { floor = 1, x = 0.247, y = 0.173, boss = "The Questioner" },
+            { floor = 2, x = 0.39, y = 0.715, boss = "Katerina the Cleaner" },
+            { floor = 2, x = 0.661, y = 0.714, boss = "Blazeroar" },
         },
     },
     [109] = { key = "sunken-temple", -- Sunken Temple
@@ -542,6 +605,9 @@ ns.DungeonMaps = {
             { floor = 1, x = 0.4614, y = 0.8446, boss = "Morphaz" },
             { floor = 1, x = 0.6402, y = 0.4585, boss = "Spawn of Hakkar" },
             { floor = 1, x = 0.7669, y = 0.3609, boss = "Ogom the Wretched" },
+            { floor = 1, x = 0.499, y = 0.455, boss = "Atal'alarion" },
+            { floor = 1, x = 0.472, y = 0.419, boss = "Dreamscythe" },
+            { floor = 1, x = 0.526, y = 0.419, boss = "Weaver" },
         },
     },
     [230] = { key = "blackrock-depths", -- Blackrock Depths
@@ -674,18 +740,34 @@ ns.DungeonMaps = {
             { floor = 1, x = 0.3183, y = 0.5061, boss = "Captain Kromcrush" },
             { floor = 1, x = 0.3195, y = 0.3037, boss = "Cho'Rush the Observer" },
             { floor = 1, x = 0.3195, y = 0.2295, boss = "King Gordok" },
+            { floor = 4, x = 0.306, y = 0.652, boss = "Lord Hel'nurath" },
         },
     },
     [2974] = { key = "blackmaw-hold", -- Blackmaw Hold
+        layout = "art1", credit = "Map: Santiago Reyes, Atlas de Azeroth: Forever (sreyesmaps.com)",
         floors = {
-            { name = "Blackmaw Hold", minimap = true, region = { 24.05, 24.35, 27.55, 26.6 },
-                tiles = {
-                    [1560] = 7011727, [1561] = 7011757, [1562] = 7011787, [1624] = 7011733, [1625] = 7011763,
-                    [1626] = 7011793, [1688] = 7011739, [1689] = 7011769, [1690] = 7011799, [1752] = 7011745,
-                    [1753] = 7011775, [1754] = 7011805,
-                } },
+            { name = "Blackmaw Grove", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\BlackmawHold1" },
+            { name = "Festering Grotto", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\BlackmawHold2" },
+            { name = "Depths of the Fallen Grove", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\BlackmawHold3" },
+            { name = "Depths of the Elders", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\BlackmawHold4" },
+            { name = "Depths of the Burrow", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\BlackmawHold5" },
+            { name = "Depths of Forbidden Magic", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\BlackmawHold6" },
         },
         pins = {
+            { floor = 1, x = 0.424, y = 0.7, boss = "Impaan the Imprisoner" },
+            { floor = 1, x = 0.589, y = 0.842, boss = "Moontouched Wanderer" },
+            { floor = 1, x = 0.711, y = 0.773, boss = "Bonesnout the Unbroken" },
+            { floor = 2, x = 0.715, y = 0.269, boss = "Withermaw" },
+            { floor = 3, x = 0.585, y = 0.35, boss = "Unbound Spirit" },
+            { floor = 4, x = 0.447, y = 0.363, boss = "Elder Shaman Bloodmane" },
+            { floor = 5, x = 0.558, y = 0.347, boss = "Blackmaw Behemoth" },
+            { floor = 6, x = 0.638, y = 0.586, boss = "Varrox Bleakhoof" },
         },
     },
     [229] = { key = "blackrock-spire", -- Blackrock Spire
@@ -811,6 +893,16 @@ ns.DungeonMaps = {
                 } },
         },
         pins = {
+            { floor = 1, x = 0.651, y = 0.602, boss = "Kirtonos" },
+            { floor = 2, x = 0.604, y = 0.177, boss = "Jandice Barov" },
+            { floor = 2, x = 0.483, y = 0.262, boss = "Rattlegore" },
+            { floor = 3, x = 0.191, y = 0.316, boss = "Instructor Malicia" },
+            { floor = 3, x = 0.503, y = 0.748, boss = "Doctor Theolen Krastinov" },
+            { floor = 3, x = 0.81, y = 0.32, boss = "Lorekeeper Polkelt" },
+            { floor = 4, x = 0.237, y = 0.322, boss = "The Ravenian" },
+            { floor = 4, x = 0.506, y = 0.823, boss = "Lord Alexei Barov" },
+            { floor = 4, x = 0.822, y = 0.322, boss = "Lady Illucia Barov" },
+            { floor = 4, x = 0.502, y = 0.331, boss = "Darkmaster Gandling" },
         },
     },
     [329] = { key = "stratholme", -- Stratholme
@@ -852,6 +944,9 @@ ns.DungeonMaps = {
             { floor = 2, x = 0.6493, y = 0.4886, boss = "Stonespine" },
             { floor = 1, x = 0.5403, y = 0.7098, boss = "Stratholme Courier" },
             { floor = 1, x = 0.805, y = 0.1618, boss = "Balzaphon" },
+            { floor = 1, x = 0.558, y = 0.684, boss = "Ezra Grimm" },
+            { floor = 1, x = 0.127, y = 0.483, boss = "Crimson Hammersmith" },
+            { floor = 1, x = 0.574, y = 0.652, boss = "Skul" },
         },
     },
     [531] = { key = "ahnqiraj-temple", -- Ahn'Qiraj Temple
@@ -1087,14 +1182,23 @@ ns.DungeonMaps = {
         },
     },
     [3001] = { key = "the-shapers-terrace", -- The Shaper's Terrace
+        layout = "art1", credit = "Map: Santiago Reyes, Atlas de Azeroth: Forever (sreyesmaps.com)",
         floors = {
-            { name = "The Shaper's Terrace", minimap = true, region = { 32, 42, 36, 43.45 },
-                tiles = {
-                    [2090] = 7525267, [2091] = 7525269, [2154] = 7352814, [2155] = 7352820, [2218] = 7352816,
-                    [2219] = 7352822, [2282] = 7352818, [2283] = 7352824,
-                } },
+            { name = "Shaper's Terrace", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\ShapersTerrace1" },
+            { name = "Prismatic Talus", w = 3000, h = 2000,
+                art = "Interface\\AddOns\\KuroKit\\Media\\Dungeons\\ShapersTerrace2" },
         },
         pins = {
+            { floor = 1, x = 0.114, y = 0.446, boss = "Titanosaur" },
+            { floor = 1, x = 0.404, y = 0.659, boss = "Venomridge" },
+            { floor = 1, x = 0.578, y = 0.74, boss = "Thunderhoof" },
+            { floor = 1, x = 0.87, y = 0.562, boss = "Direhorn Matriarch" },
+            { floor = 1, x = 0.131, y = 0.66, boss = "Cinder" },
+            { floor = 1, x = 0.4, y = 0.674, boss = "Bolt" },
+            { floor = 1, x = 0.122, y = 0.113, boss = "Snowtalon" },
+            { floor = 1, x = 0.535, y = 0.229, boss = "Vitrix" },
+            { floor = 1, x = 0.758, y = 0.621, boss = "Nanaya" },
         },
     },
     [309] = { key = "zulgurub", -- Zul'Gurub

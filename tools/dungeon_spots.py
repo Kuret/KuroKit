@@ -15,6 +15,8 @@ Your saved file is the game's own (WTF/Account/<account>/SavedVariables): only t
 it is printed. A shared line is somebody else's text: it is only parsed (never run), and a spot is taken only where
 its dungeon and boss are Polestar's (tools/dungeon_bosses.py) and its numbers are in range; the rest is reported and
 left out.
+A dungeon drawn with Santiago Reyes's maps (tools/dungeon_art.json) has a layout: a mark set by hand counts only on
+that layout (one set on the maps it had before is set aside), and a spot in the world can't go on it (left out).
 """
 import datetime
 import io
@@ -33,19 +35,31 @@ MARKER = re.compile(r"KuroKit boss spots 1 \(v([0-9.]{1,12})\):\s*(.*)")
 NUMBER = re.compile(r"^-?\d{1,6}(\.\d{1,6})?$")
 
 
+def layouts():
+    """{ dungeon key: its maps' layout } for the dungeons drawn with Santiago Reyes's maps."""
+    from make_dungeon_maps import ART, ART_LAYOUT
+    art = json.load(open(ART, encoding="utf-8")) if os.path.exists(ART) else {"maps": {}}
+    return {key: ART_LAYOUT for key in art["maps"]}
+
+
 def spots(path):
     """Your own saved variables: { key: { boss: spot } }."""
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(io.open(path, encoding="utf-8").read())
     db = lua.globals().KuroKitDB
     card = db and db.modules and db.modules.DungeonCard
-    found = {}
+    found, layout = {}, layouts()
     for key, bosses in ((card and card.spots) or {}).items():
+        if key in layout:
+            continue   # (a spot in the world: none on a drawn map)
         for boss, at in bosses.items():
             found.setdefault(key, {})[boss] = {"world": [at.x, at.y] + ([at.z] if at.z is not None else []),
                                                "at": at.at, "how": "where it died in game"}
     for key, bosses in ((card and card.placed) or {}).items():
         for boss, at in bosses.items():
+            if at.layout != layout.get(key):
+                print("  set aside (placed on the maps %s had before): %s" % (key, boss))
+                continue
             found.setdefault(key, {})[boss] = {"floor": at.floor, "x": at.x, "y": at.y, "at": at.at,
                                                "how": "placed by hand in game"}
     return found
@@ -55,7 +69,7 @@ def shared(path, where):
     """Lines other players shared: { key: { boss: spot } }, only what checks out; the rest printed and left out."""
     import dungeon_bosses
     known = {d["key"]: {b["name"] for b in d["bosses"]} for d in dungeon_bosses.read(GAME)}
-    found, refused = {}, []
+    found, refused, layout = {}, [], layouts()
     for raw in io.open(path, encoding="utf-8", errors="replace").read().splitlines():
         m = MARKER.search(raw.strip()[:20000])
         if not m:
@@ -64,6 +78,14 @@ def shared(path, where):
         for entry in m.group(2).split(";"):
             fields = [f.strip() for f in entry.split("~")]
             if not entry.strip():
+                continue
+            # (a mark on a drawn map says its layout last; on the game's own pictures, nothing)
+            said = fields.pop() if len(fields) == 7 and fields[2] == "p" else None
+            if fields and fields[0] in layout and (fields[2:3] == ["d"] or said != layout[fields[0]]):
+                refused.append("%s  (not on this dungeon's current maps)" % entry.strip()[:80])
+                continue
+            if said is not None and said != layout.get(fields[0]):
+                refused.append(entry.strip()[:80])
                 continue
             ok = len(fields) == 6 and fields[0] in known and fields[1] in known[fields[0]] \
                 and fields[2] in ("p", "d") and all(NUMBER.match(f) for f in fields[3:])

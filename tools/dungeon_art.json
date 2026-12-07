@@ -1,0 +1,60 @@
+{
+  "_": "Santiago Reyes's maps of this client's own dungeons (Atlas de Azeroth: Forever, https://sreyesmaps.com/post/proyecto-atlas-de-azeroth-forever), used under the permission he gives addons on that page: whole maps, only scaled, watermark and credits intact, no commercial use. tools/make_dungeon_art.py fetches each (his site's own downloads) and scales it to a game texture in KuroKit/Media/Dungeons; tools/make_dungeon_maps.py makes them the dungeons' floors. naowh: the floor of Naowh Forever's dungeon journal whose boss positions were placed on this map.",
+  "credit": "Map: Santiago Reyes, Atlas de Azeroth: Forever (sreyesmaps.com)",
+  "maps": {
+    "the-hall-of-thanes": [
+      { "name": "The Hall of Thanes", "file": "HallOfThanes", "naowh": ["HallOfThanes", 1],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/2f84b5f1122715547a7f9290e7da27436a4da8dd-3000x2000.jpg" }
+    ],
+    "ruins-of-lordaeron": [
+      { "name": "Ruins of Lordaeron", "file": "RuinsOfLordaeron", "naowh": ["RuinsOfLordaeron", 1],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/2905022d7097a9494239d686e79b919dbc942ada-3000x2000.jpg" }
+    ],
+    "excavation-site-wetlands": [
+      { "name": "Excavation Site", "file": "ExcavationSite", "naowh": ["ExcavationSite", 1],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/3f554cf2a1aada5052f241b9660c826777c95bf5-3000x2000.jpg" }
+    ],
+    "city-of-dalaran": [
+      { "name": "City of Dalaran", "file": "Dalaran1", "naowh": ["Dalaran", 2],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/9ba8b6ebf8a446f8b4faeaf2aeee2c367e297eb2-3000x2000.jpg" },
+      { "name": "The Underbelly", "file": "Dalaran2", "naowh": ["Dalaran", 1],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/59306714ec76d9bdd2c0a47661782ba05fe357ab-3000x2000.jpg" }
+    ],
+    "the-drowned-city": [
+      { "name": "The Drowned City", "file": "DrownedCity1", "naowh": ["DrownedCity", 1],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/54dae4b3bd673a65eb8af548503f630f5ed1da12-3000x2000.jpg" },
+      { "name": "Atal'Byzal", "file": "DrownedCity2", "naowh": ["DrownedCity", 2],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/3ce86151f7ab78c323fc1e2c8471c9c3fc1e6f3d-3000x2000.jpg" }
+    ],
+    "kroldok-stronghold": [
+      { "name": "Krol'dok Stronghold", "file": "Kroldok", "naowh": ["Kroldok", 1],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/8c76db457e5bef41effc364b3cd45fa3c86fb8ec-3000x2000.jpg" }
+    ],
+    "the-shapers-terrace": [
+      { "name": "Shaper's Terrace", "file": "ShapersTerrace1", "naowh": ["ShapersTerrace", 1],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/c43841722371699b3b8a20d35399695b7fe827b3-3000x2000.jpg" },
+      { "name": "Prismatic Talus", "file": "ShapersTerrace2", "naowh": ["ShapersTerrace", 2],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/2a0a3ca0152df6123072a21a992033313dcdbaab-3000x2000.jpg" }
+    ],
+    "alcaz-prison": [
+      { "name": "Main Unit", "file": "AlcazPrison1", "naowh": ["AlcazPrison", 1],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/7a9fa5d64f38cda71216ec3fab454e03726e9860-3000x2000.jpg" },
+      { "name": "Maximum Security Unit", "file": "AlcazPrison2", "naowh": ["AlcazPrison", 2],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/faddb79c0a9aeb39a738d1068ce8697d31a221fd-3000x2000.jpg" }
+    ],
+    "blackmaw-hold": [
+      { "name": "Blackmaw Grove", "file": "BlackmawHold1", "naowh": ["BlackmawHold", 1],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/fb4ddf717d234cf500d6a2bc1809d6e58a5e0e4a-3000x2000.jpg" },
+      { "name": "Festering Grotto", "file": "BlackmawHold2", "naowh": ["BlackmawHold", 2],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/67f609b77b77a11a8976d8fe8dac0bea9aa26f9e-3000x2000.jpg" },
+      { "name": "Depths of the Fallen Grove", "file": "BlackmawHold3", "naowh": ["BlackmawHold", 3],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/2ba0a3150041284c0c4d71a3915d2b0a0f5a9351-3000x2000.jpg" },
+      { "name": "Depths of the Elders", "file": "BlackmawHold4", "naowh": ["BlackmawHold", 4],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/0a603b09c528fad4b4578693a60ed688130a71dc-3000x2000.jpg" },
+      { "name": "Depths of the Burrow", "file": "BlackmawHold5", "naowh": ["BlackmawHold", 5],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/b5ff9320e043494f734e8603edf6f853a47adc31-3000x2000.jpg" },
+      { "name": "Depths of Forbidden Magic", "file": "BlackmawHold6", "naowh": ["BlackmawHold", 6],
+        "url": "https://cdn.sanity.io/images/uomo7a9a/production/98ac334759bdf1cdac418aa070cb9e2f244cd529-3000x2000.jpg" }
+    ]
+  }
+}

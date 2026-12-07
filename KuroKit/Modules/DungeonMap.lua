@@ -17,7 +17,12 @@
 -- from its minimap pictures instead: the tiles of the part of the terrain
 -- the dungeon takes, as the minimap draws them, made to look like the
 -- classic maps' parchment: without their colour, tinted brown and laid
--- over a parchment colour.
+-- over a parchment colour. Those Santiago Reyes has drawn (Atlas de Azeroth:
+-- Forever) show his maps instead (a floor with art: one texture, shown
+-- whole at its own 3:2, nothing drawn on it but the marks; his credit under
+-- it, as his terms ask: see Media/Dungeons/NOTICE.md). Such a dungeon has a
+-- layout; a mark set by hand on another layout (the maps it had before) is
+-- set aside.
 -- Where you are: where the game says (UnitPosition) and one of the floor's
 -- boxes in the world holds it, an arrow on that floor, which is the one
 -- shown when the map opens; where the game doesn't say inside a dungeon,
@@ -33,6 +38,7 @@ local LEVEL = 7900        -- over the map's pins and names, under the card (Modu
 local CARD = 330          -- the card's width and its margin: the picture keeps left of it
 local EDGE = 14
 local TABS = 24           -- the floors' row over the picture
+local CREDIT = 14         -- the credit's line under a drawn map, over the hint's
 local PIN = 24
 local ZOOM_MOST, ZOOM_STEP = 4, 1.25
 local PARCHMENT = { 0.87, 0.77, 0.57 }  -- under a minimap-drawn floor
@@ -43,6 +49,7 @@ local EVERY = 0.1
 
 local view, clip, arrow   -- the frame over the map; the picture's frame; you
 local paper, hint         -- the parchment under a minimap-drawn floor; the line of what the mouse does
+local credit              -- whose map it is, under a drawn one
 local tiles, pins, tabs = {}, {}, {}
 local shown               -- { key, data, floor, killed, onPin }
 local since = 0
@@ -54,6 +61,12 @@ local function Data(key)
 end
 
 function ns.DungeonMapHas(key) return Data(key) ~= nil end
+
+-- The layout of a dungeon's maps (nil: the game's own pictures); a mark set by hand keeps the one it was set on.
+function ns.DungeonMapLayoutOf(key)
+    local data = Data(key)
+    return data and data.layout or nil
+end
 
 function ns.DungeonMapShown() return view and view:IsShown() and shown and shown.key or nil end
 
@@ -106,7 +119,7 @@ end
 local function Marks(data, learned, placed)
     local marks, have = {}, {}
     for boss, at in pairs(placed or {}) do
-        if type(at) == "table" and data.floors[at.floor] then
+        if type(at) == "table" and data.floors[at.floor] and at.layout == data.layout then
             marks[#marks + 1] = { floor = at.floor, x = at.x, y = at.y, boss = boss, placed = true }
             have[boss] = true
         end
@@ -232,7 +245,9 @@ function ns.DungeonMapLayout()
     local tabbed = #data.floors > 1
     clip:ClearAllPoints()
     clip:SetPoint("TOPLEFT", view, "TOPLEFT", EDGE, -(EDGE + (tabbed and TABS or 0)))
-    clip:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", -EDGE, EDGE)
+    clip:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", -EDGE, EDGE + (data.credit and CREDIT or 0))
+    credit:SetText(data.credit or "")
+    credit:SetShown(data.credit and true or false)
     local floor = Floor()
     local scale, ox, oy = Frame(floor)
     local used = 0
@@ -269,7 +284,24 @@ function ns.DungeonMapLayout()
     paper:SetPoint("TOPLEFT", clip, "TOPLEFT", ox, -oy)
     paper:SetSize(floor.w * scale, floor.h * scale)
     paper:SetShown(floor.minimap and true or false)
-    if floor.minimap then
+    if floor.art then
+        -- (a drawn map: its one texture whole, stretched back to the map's own size; cut only by the view)
+        used = 1
+        local t = tiles[1]
+        if not t then
+            t = clip:CreateTexture(nil, "BACKGROUND")
+            tiles[1] = t
+        end
+        t:SetTexture(floor.art)
+        t:SetDesaturated(false)
+        t:SetVertexColor(1, 1, 1)
+        t:SetAlpha(1)
+        t:SetTexCoord(0, 1, 0, 1)
+        t:SetSize(width, height)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", clip, "TOPLEFT", ox, -oy)
+        t:Show()
+    elseif floor.minimap then
         local x0, y0 = unpack(floor.region)
         local side = 256 * scale
         for key, file in pairs(floor.tiles) do
@@ -414,6 +446,10 @@ local function Build()
     hint = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     hint:SetPoint("BOTTOMLEFT", view, "BOTTOMLEFT", EDGE, 4)
     hint:SetText(HINT)
+    credit = view:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    credit:SetPoint("BOTTOMLEFT", view, "BOTTOMLEFT", EDGE, 4 + CREDIT)
+    credit:SetTextColor(0.85, 0.75, 0.55)
+    credit:Hide()
     local shade = view:CreateTexture(nil, "BACKGROUND", nil, -2)
     shade:SetAllPoints(view)
     shade:SetColorTexture(0.02, 0.02, 0.025, 0.94)

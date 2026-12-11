@@ -36,7 +36,7 @@ local _, ns = ...
 
 local M = ns:NewModule("QuestTracker", {
     title = "Quest Tracker",
-    group = "Interface",
+    group = "Quests",
     desc = "Tracked quests grouped by zone (current zone first, finished quests last), at the Objective Tracker's "
         .. "Edit Mode spot. Click a zone to fold it; the quest button on the minimap (while hovering it) hides or shows the tracker. Right-click a quest "
         .. "for focus, untrack, share, abandon and a Wowhead link. A quest you accept takes the focus by itself "
@@ -648,6 +648,46 @@ local function ZoneFont()
     return text and text.GetFontObject and text:GetFontObject() or fonts.header
 end
 
+-- The tracker's fonts: KuroKit's own copies of the game's (the game's own font objects are left alone, the rest
+-- of the interface draws with them too), outlined as Polestar's texts are while its font outline is on
+-- (Polestar.Theme.OutlineFlags, its setting ui.fontOutline), so that the tracker and Polestar's guide look alike.
+-- Copied again only when the game's font or Polestar's outline has changed: every text on a font object is drawn
+-- anew when it changes.
+local function PolestarOutline()
+    local polestar = rawget(_G, "Polestar")
+    local theme = type(polestar) == "table" and polestar.Theme
+    if not (type(theme) == "table" and type(theme.OutlineFlags) == "function") then return "" end
+    local ok, flags = pcall(theme.OutlineFlags)
+    return ok and type(flags) == "string" and flags or ""
+end
+
+local ownFonts = {}
+local function Outlined(name, from)
+    if not (from and from.GetFont and CreateFont) then return from end
+    local file, size, flags = from:GetFont()
+    if not (file and size) then return from end
+    local outline = PolestarOutline()
+    if outline ~= "" then flags = outline end
+    local own = ownFonts[name]
+    if not own then
+        own = CreateFont(name)
+        ownFonts[name] = own
+    end
+    local hasFile, hasSize, hasFlags = own:GetFont()
+    if own.kkFrom ~= from or hasFile ~= file or hasSize ~= size or (hasFlags or "") ~= (flags or "") then
+        own:CopyFontObject(from)
+        own:SetFont(file, size, flags or "")
+        own.kkFrom = from
+    end
+    return own
+end
+
+local function TrackerFonts()
+    fonts.line = Outlined("KuroKitTrackerLineFont",
+        FontObject("ObjectiveTrackerLineFont", "ObjectiveFont", "GameFontHighlightSmall"))
+    fonts.zone = Outlined("KuroKitTrackerZoneFont", ZoneFont())
+end
+
 -- Blizzard's header can only be measured while it is laid out, which it isn't always (the tracker hidden
 -- since login): what was read last is kept in the saved settings and stands in until it can be read again.
 local function KeptZoneArt()
@@ -904,6 +944,7 @@ local function Render()
     shownZones, shownBlocks = 0, 0
 
     if not zoneArt then ReadZoneArt() end
+    TrackerFonts()
     local groups = Collect()
     if #groups == 0 or M.db.collapsed or HiddenByAddon() or (ns.DungeonListUp and ns.DungeonListUp()) then
         tracker:Hide()
@@ -1094,6 +1135,7 @@ end
 -- put back as it was after (M.db.arrowLent). Where there is no waypoint (a pin the game won't take, one you
 -- took away), the arrow is back.
 local guideQuest, guideApplied
+local guideWhy -- what the last pass did with the pin, for /kk questtracker waypoint
 local guidePin, guideKey, guideDismissed -- our pin { map, x, y }; the target it stands for; a target whose pin went
 local guideFollowing, guideShows = false, false
 local NAV_OWNER = "KuroKit"
@@ -1243,6 +1285,7 @@ local function Point()
     -- (after a /reload: our pin from before, as kept)
     if not guidePin and type(M.db.guidePin) == "table" and #M.db.guidePin == 3 then guidePin = M.db.guidePin end
     if not GuideMode() then
+        guideWhy = "the guide isn't in the tracker's place: no pin"
         Follow(false)
         DropPin()
         LendArrow(false)
@@ -1253,14 +1296,25 @@ local function Point()
     local nav = NavAPI()
     local ok, t = pcall(function() return nav and nav.Target() end)
     t = ok and type(t) == "table" and t or nil
+    -- (Polestar has no target now: our pin for the one before goes, so the waypoint never stays on an old step)
+    if nav and not t then
+        guideWhy = "Polestar has no target: no pin"
+        DropPin()
+        guideKey = nil
+        return
+    end
     local quest = t and t.quest or (not nav and guideQuest) or nil
     -- (a route with legs still ahead, a boat or a flight: the pin at the leg's end first, even for a quest in the
     -- log, whose own marker would point straight across the sea; the quest once on the last leg)
     local leg = t and type(t.next) == "table" and type(t.next.map) == "number"
     if quest and not leg and C_QuestLog.GetLogIndexForQuestID(quest) then
+        guideWhy = "the target's quest " .. quest .. " has the focus"
         if quest == guideApplied then return end
         local focused = C_SuperTrack.GetSuperTrackedQuestID() or 0
-        if focused ~= quest and not OursToMove() then return end
+        if focused ~= quest and not OursToMove() then
+            guideWhy = "left alone: something of the player's has the focus"
+            return
+        end
         guideApplied = quest
         if focused ~= quest then pcall(C_SuperTrack.SetSuperTrackedQuestID, quest) end
         DropPin()
@@ -1268,6 +1322,7 @@ local function Point()
     end
     if not (t and type(t.map) == "number" and C_Map.SetUserWaypoint and UiMapPoint
         and UiMapPoint.CreateFromCoordinates and C_SuperTrack.SetSuperTrackedUserWaypoint) then
+        guideWhy = "the target has no map: left as it is"
         return
     end
     local key = ("%d:%.4f:%.4f"):format(t.map, t.x or 0, t.y or 0)
@@ -1277,14 +1332,26 @@ local function Point()
         M.db.guidePin = nil
         guideDismissed = guideKey
     end
-    if key == guideDismissed or not OursToMove() then return end
+    if key == guideDismissed then
+        guideWhy = "left alone: the pin for this target was taken away or unfollowed"
+        return
+    end
+    if not OursToMove() then
+        guideWhy = "left alone: a pin of the player's is followed (player's pin kept: "
+            .. tostring(M.db.playerPin ~= nil) .. ")"
+        return
+    end
     local at = type(t.next) == "table" and type(t.next.map) == "number" and t.next or t
     guideKey = key
+    guideWhy = (at == t and "on the target" or "on the end of the leg") .. (", looked at %s"):format(date("%H:%M:%S"))
     if guidePin and guidePin[1] == at.map and math.abs(guidePin[2] - at.x) < 1e-4
         and math.abs(guidePin[3] - at.y) < 1e-4 then
         return
     end
-    if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(at.map) then return end
+    if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(at.map) then
+        guideWhy = "the game takes no pin on map " .. at.map
+        return
+    end
     -- (known as ours before the game is told, so the pin's event doesn't take it for the player's; kept: the game
     -- keeps the pin over a /reload or a new log-in, and it must still be known as ours then)
     M.db.playerPin = nil
@@ -1425,9 +1492,8 @@ end
 
 local function Build()
     local otf = ObjectiveTrackerFrame
-    fonts.line = FontObject("ObjectiveTrackerLineFont", "ObjectiveFont", "GameFontHighlightSmall")
     fonts.header = FontObject("ObjectiveTrackerHeaderFont", "GameFontNormalMed2", "GameFontNormal")
-    fonts.zone = ZoneFont()
+    TrackerFonts()
 
     tracker = CreateFrame("Frame", "KuroKitQuestTracker", UIParent)
     tracker:SetPoint("TOPLEFT", otf, "TOPLEFT")
@@ -1500,6 +1566,20 @@ local function DropFocus(id)
     end)
 end
 
+-- The guide's waypoint: a first pass at login (Polestar tells a follower of changes only once it follows, and it
+-- is followed from that pass on), then every few seconds while the guide stands in, should a change of Polestar's
+-- target not have been told: nothing moves when nothing changed. Also where the game picks the focus itself.
+local function WatchGuide()
+    if not (C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID and C_SuperTrack.IsSuperTrackingAnything
+        and C_SuperTrack.GetSuperTrackedQuestID) then
+        return
+    end
+    C_Timer.After(4, function() ns:OutOfCombat(GuidePoint) end)
+    C_Timer.NewTicker(3, function()
+        if GuideMode() and not InCombatLockdown() then ns.safecall(GuidePoint) end
+    end)
+end
+
 local function WatchFocus()
     if _G.QuestSuperTracking_Initialize then return end
     if not (C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID and C_SuperTrack.IsSuperTrackingAnything
@@ -1512,12 +1592,8 @@ local function WatchFocus()
     end)
     ns:On("QUEST_TURNED_IN", function(_, id) DropFocus(id) end)
     ns:On("QUEST_REMOVED", function(_, id) DropFocus(id) end)
-    -- (at login, once the quest log has been read; Polestar's arrow setting put back if the guide no longer
-    -- stands in)
-    C_Timer.After(4, function()
-        PickFocus()
-        ns:OutOfCombat(GuidePoint)
-    end)
+    -- (at login, once the quest log has been read)
+    C_Timer.After(4, function() PickFocus() end)
 end
 
 -- /kk questtracker waypoint: what the game's waypoint in the world has to go on, link by link.
@@ -1555,6 +1631,7 @@ local function GuideReport()
     ns:Print(("  ours %s; followed %s; focused quest %s; showing the way %s; this target's pin taken away %s"):format(
         tostring(OurPin()), tostring(Tracking()), tostring(C_SuperTrack.GetSuperTrackedQuestID() or 0),
         tostring(Showing()), tostring(guideKey ~= nil and guideKey == guideDismissed)))
+    ns:Print("  the last pass: " .. tostring(guideWhy or "none yet"))
 end
 
 local function WaypointReport()
@@ -1612,6 +1689,7 @@ local function Start()
     end)
     ns:On("PLAYER_REGEN_DISABLED", HideOverlay)
     ns.safecall(WatchFocus)
+    ns.safecall(WatchGuide)
     M:Refresh()
 end
 
@@ -1641,7 +1719,11 @@ end
 
 function M:OnSlash(args)
     if (args or ""):lower():match("^art") then DumpArt() return end
-    if (args or ""):lower():match("^way") then ns.safecall(WaypointReport) return end
+    if (args or ""):lower():match("^way") then
+        ns.safecall(GuideReport)
+        ns.safecall(WaypointReport)
+        return
+    end
     if (args or ""):lower():match("^guide") then ns.safecall(GuideReport) return end
     local otf = ObjectiveTrackerFrame
     ns:Print(("started %s; Blizzard tracker %s (alpha %s, shown %s); ours shown %s"):format(

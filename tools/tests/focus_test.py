@@ -38,16 +38,21 @@ C_QuestLog = {
     GetQuestIDForQuestWatchIndex = function(i) return watched[i] end,
     GetDistanceSqToQuest = function(id) return far[id] or 0, true end,
 }
-C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+local tickers = {}
+date = function() return "12:00:00" end
+C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end,
+    NewTicker = function(_, fn) tickers[#tickers + 1] = fn return { Cancel = function() end } end }
 if retail then QuestSuperTracking_Initialize = function() end end
 local ns = {}
 function ns:On(event, fn) events[event] = fn end
 function ns:OutOfCombat(fn) if combat then queued[#queued + 1] = fn else fn() end end
+function ns.safecall(fn, ...) return fn(...) end
 local M, guideShown = { db = { collapsed = false } }, true
 local function Guide() return guideShown end
 GUIDE
 BLOCK
 WatchFocus()
+WatchGuide()
 return {
     fire = function(event, ...) if events[event] then events[event](event, ...) end end,
     focus = function() return focus end,
@@ -60,7 +65,9 @@ return {
     end,
     later = function() local due = timers timers = {} for _, fn in ipairs(due) do fn() end end,
     combat = function(on) combat = on if not on then local q = queued queued = {} for _, fn in ipairs(q) do fn() end end end,
-    watched = function() local n = 0 for _ in pairs(events) do n = n + 1 end return n end,
+    -- (the quest events watched for the focus; the game's pin event is the guide's waypoint's, watched anyway)
+    watched = function() local n = 0 for e in pairs(events) do if e ~= "USER_WAYPOINT_UPDATED" then n = n + 1 end end
+        return n end,
     guide = function(id) ns.GuideQuest(id) end,
     -- Polestar's navigation API: its target, and telling its follower that it changed
     nav = function()
@@ -72,6 +79,9 @@ return {
             Get = function(path) return settings[path] end, Set = function(path, v) settings[path] = v end }
     end,
     target = function(t) target = t if follower then follower() end end,
+    -- (the target changed without the follower being told; then the ticker's round)
+    quietTarget = function(t) target = t end,
+    tick = function() for _, fn in ipairs(tickers) do fn() end end,
     following = function() return follower ~= nil, pinOpts and pinOpts.pin end,
     shows = function() return pinOpts and pinOpts.shows or false end,
     arrowSetting = function() return Polestar.Get("nav.arrowToFollower") end,
@@ -80,6 +90,8 @@ return {
     clearPin = function() userPin = nil pinTracked = false end,
     placePin = function(map, x, y) userPin = { uiMapID = map, position = { x = x, y = y } } pinTracked = true focus = 0 end,
     standIn = function(on) M.db.collapsed = on end,
+    -- (our pin as kept over a /reload)
+    kept = function(map, x, y) M.db.guidePin = { map, x, y } end,
 }
 """.replace("BLOCK", block).replace("GUIDE", guide)
 
@@ -142,7 +154,7 @@ print("5 ok: in combat it waits, and a quest gone by then is passed over")
 retail = game(retail=True)
 retail.later()
 assert retail.watched() == 0 and retail.focus() == 0
-print("6 ok: where retail's own code is loaded, nothing is watched")
+print("6 ok: where retail's own code is loaded, no quest event is watched for the focus")
 
 # Polestar's guide stands in for the tracker: the guide's quest has the focus.
 env = game()
@@ -267,3 +279,37 @@ assert env.userPin() is not None and env.userPin().uiMapID == 1437 and env.focus
 env.target(lua.table(map=1445, x=0.6, y=0.5, quest=11))
 assert env.focus() == 11 and env.userPin() is None, (env.focus(), env.userPin())
 print("11 ok: a quest in the log across the sea: the pin at the dock first, the quest's own marker on the last leg")
+
+# The guide's target moves on and Polestar doesn't say so (or the target is gone): the ticker's round moves the pin,
+# and with no target at all our pin goes rather than staying on the old step.
+env = lua.execute(HARNESS, False)
+env.nav()
+env.later()
+env.standIn(True)
+env.guide(11)
+env.target(lua.table(map=1455, x=0.5588, y=0.4787))          # (the flight master)
+assert env.userPin().uiMapID == 1455 and abs(env.userPin().position.x - 0.5588) < 1e-9, env.userPin()
+env.quietTarget(lua.table(map=1455, x=0.181, y=0.514))       # (the innkeeper, untold)
+env.tick()
+assert abs(env.userPin().position.x - 0.181) < 1e-9, "the pin stayed on the step before"
+env.target(None)
+assert env.userPin() is None, "a pin was left for a target that is gone"
+env.target(lua.table(map=1455, x=0.3, y=0.3))
+assert abs(env.userPin().position.x - 0.3) < 1e-9, "no pin for the next target after one was gone"
+print("12 ok: a target moved on untold is caught by the ticker; no target, no pin of ours")
+
+# After a /reload where the game picks the focus itself (retail's code loaded): our pin from before, on the step
+# before, and Polestar tells nothing until it is followed. The first pass at login and the ticker still run.
+env = lua.execute(HARNESS, True)
+env.nav()
+env.standIn(True)
+env.kept(1455, 0.5588, 0.4787)                              # (the flight master, kept from before)
+env.placePin(1455, 0.5588, 0.4787)
+env.quietTarget(lua.table(map=1455, x=0.184, y=0.5148))     # (the innkeeper, the step now)
+env.later()
+assert abs(env.userPin().position.x - 0.184) < 1e-9, "the pin stayed on the step before after a /reload"
+assert env.following()[0], "Polestar isn't followed after the first pass"
+env.quietTarget(lua.table(map=1455, x=0.3, y=0.3))
+env.tick()
+assert abs(env.userPin().position.x - 0.3) < 1e-9, "the ticker doesn't run where retail's code is loaded"
+print("13 ok: after a /reload with retail's focus code loaded, the first pass moves our old pin and the ticker runs")

@@ -23,7 +23,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Auras", {
     title = "Buffs & Debuffs",
-    group = "Interface",
+    group = "Frames",
     desc = "Your buffs and debuffs in the action bar's icon frame (debuffs tinted in their type's colour) with a larger timer.",
 })
 

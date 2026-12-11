@@ -6,7 +6,7 @@
 -- nothing at login; values refresh every time it's shown.
 --
 -- A module declares (see Core.lua NewModule):
---   group = "Interface"          -- tab; default "General"
+--   group = "Frames"             -- tab (one of GROUPS); default "General"
 --   alwaysOn = true              -- no on/off checkbox (pure settings module)
 --   options = {
 --     { type = "header",   name = "Sub-section" },
@@ -23,9 +23,22 @@
 -- Dependent options: prefer one dropdown for "on, and if so how" choices.
 local ADDON, ns = ...
 
-local GROUPS = { "General", "Interface", "Chat & Map", "Gameplay", "Developer" }
+-- The tabs, grouped by what you are doing in the game; a module names its tab (group = ...).
+local GROUPS = { "General", "Frames", "Combat", "Quests", "Map & Travel", "Items", "Controller", "Developer" }
+-- The order of the modules within a tab; one not named here comes after these, in load order.
+local ORDER = {
+    General = { "Graphics", "AudioDevice", "Errors", "Windows", "MenuTray", "StatusBars", "Chat" },
+    Frames = { "UnitFrames", "UnitFrameSkin", "FrameFade", "CastBars", "ActionBars", "Auras", "RaidFrames" },
+    Combat = { "ArcHUD", "Nameplates", "KillMark", "LowHealth", "HealHints", "BuffHelper", "Uprank" },
+    Quests = { "QuestTracker", "PolestarSkin", "QuestDialogue", "QuestReward", "Trainer", "Talents" },
+    ["Map & Travel"] = { "Minimap", "TerrainMap", "MapMarks", "DungeonCard", "ZoneProgress", "FlightTimer" },
+    Items = { "Bags", "AuctionPrices", "QuickLoot", "LootFeed", "Vendor", "Fishing", "Tooltip", "TooltipExtras" },
+    Controller = { "Controller", "TargetTooltip" },
+}
 
-local HEADER_H = 64        -- title + tabs + divider
+local HEADER_H = 94        -- title, the row of tabs under it, divider
+local TABS_Y = -44         -- top of the row of tabs (under the title)
+local DIVIDER_Y = -80      -- the divider the tabs stand on
 local FOOTER_H = 36        -- reload bar
 local PAD = 20             -- left padding of rows
 local SECTION_GAP = 20
@@ -286,12 +299,25 @@ end
 ---------------------------------------------------------------------------
 local tabContents = {} -- [index] = scroll frame (built on first view)
 
-local function ModulesIn(group)
-    local list = {}
-    for _, name in ipairs(ns.moduleOrder) do
-        local m = ns.modules[name]
-        if (m.group or "General") == group then list[#list + 1] = m end
+local function TabOf(m)
+    local group = m.group or "General"
+    for _, known in ipairs(GROUPS) do
+        if known == group then return group end
     end
+    return "General" -- a tab that no longer exists: show it rather than lose it
+end
+
+local function ModulesIn(group)
+    local list, rank = {}, {}
+    for i, name in ipairs(ORDER[group] or {}) do rank[name] = i end
+    for i, name in ipairs(ns.moduleOrder) do
+        local m = ns.modules[name]
+        if TabOf(m) == group then
+            list[#list + 1] = m
+            rank[m] = (rank[name] or 1000) * 1000 + i
+        end
+    end
+    table.sort(list, function(a, b) return rank[a] < rank[b] end)
     return list
 end
 
@@ -348,9 +374,10 @@ local function Build()
 
     local divider = panel:CreateTexture(nil, "ARTWORK")
     divider:SetAtlas("Options_HorizontalDivider", true)
-    divider:SetPoint("TOP", 0, -50)
+    divider:SetPoint("TOP", 0, DIVIDER_Y)
 
-    -- Tabs, right-aligned like Blizzard's own settings tabs; empty groups hidden.
+    -- Tabs, right-aligned like Blizzard's own settings tabs, in a row of their own under the title (eight
+    -- don't fit beside it); empty groups hidden. The game's padding (40) where the row has room, less where not.
     local groups, tabs = {}, {}
     for _, group in ipairs(GROUPS) do
         if #ModulesIn(group) > 0 then groups[#groups + 1] = group end
@@ -359,15 +386,20 @@ local function Build()
     for i = #groups, 1, -1 do
         local tab = CreateFrame("Button", nil, panel, "MinimalTabTemplate")
         tab.Text:SetText(groups[i])
-        tab:SetWidth(tab.Text:GetStringWidth() + 40)
         if previous then
             tab:SetPoint("TOPRIGHT", previous, "TOPLEFT", 0, 0)
         else
-            tab:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -30, -14)
+            tab:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -30, TABS_Y)
         end
         previous = tab
         tabs[i] = tab
     end
+    local words = 0
+    for _, tab in ipairs(tabs) do words = words + tab.Text:GetStringWidth() end
+    local room = (panel:GetWidth() or 0) - 30 - 7
+    local padding = 40
+    if room > 0 and #tabs > 0 then padding = math.max(20, math.min(40, math.floor((room - words) / #tabs))) end
+    for _, tab in ipairs(tabs) do tab:SetWidth(tab.Text:GetStringWidth() + padding) end
 
     reloadBar = CreateFrame("Frame", nil, panel)
     reloadBar:SetPoint("BOTTOMLEFT", credits, "BOTTOMRIGHT", 24, 0)

@@ -63,7 +63,7 @@ local _, ns = ...
 
 local M = ns:NewModule("DungeonCard", {
     title = "Dungeon Card",
-    group = "Chat & Map",
+    group = "Map & Travel",
     desc = "On the world map: click a dungeon's door (or open the map inside one) for its bosses in order, their "
         .. "loot, and short notes on beating each, with what the tank, healer and damage dealers should watch. "
         .. "Inside a dungeon its bosses stand in the quest tracker's place; the boss you fight shows its notes "

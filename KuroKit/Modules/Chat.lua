@@ -46,7 +46,7 @@ end
 
 local M = ns:NewModule("Chat", {
     title = "Minimal Chat",
-    group = "Chat & Map",
+    group = "General",
     desc = "Only the chat text shows: tabs, buttons and the scroll bar appear while you hover the chat, and the background is gone. "
         .. "The chat turns faint 30 seconds after the last message, hover or typing.",
     options = {

@@ -1,5 +1,10 @@
 """Runs KuroKit's Polestar skin and layout against a pretend Polestar: regions that keep their anchors (and
-refuse anchor rings, as the game does), and Polestar's own passes over them played by hand."""
+refuse anchor rings, as the game does), and Polestar's own passes over them played by hand.
+
+The pretend Polestar is 0.4.5: it has the hooks guideHere, guideJourney and cardLayout and the Journey among the
+window's parts (and says so through Theme.HasCapability): the layout takes those, reads nothing of the Journey's
+own table and follows none of Polestar's own functions. A second argument "hooks" is still taken; it changes
+nothing."""
 import sys
 
 import lupa
@@ -73,6 +78,9 @@ local function Region(width, right)
     function f:SetHeight(h) self.height = h end
     function f:SetShadowOffset(x, y) self.shadow = { x, y } end
     function f:SetShadowColor() end
+    function f:GetShadowOffset() if self.shadow then return self.shadow[1], self.shadow[2] end return 0, 0 end
+    function f:GetName() return nil end
+    function f:GetJustifyH() return self.justify or "LEFT" end
     function f:GetScript() return self.leave end
     function f:GetParent() return self.parent end
     return f
@@ -80,11 +88,13 @@ end
 local made = {}
 function CreateFrame() local f = Region() made[#made + 1] = f return f end
 UIParent = Region(2000, 2000)
+local followed = {}
 function hooksecurefunc(t, name, hook)
+    followed[name] = true
     local orig = t[name]
     t[name] = function(...) local a = orig(...) hook(...) return a end
 end
-local settings = { ["ui.skin"] = "halo", ["ui.layout"] = "atlas" }
+local settings = { ["ui.skin"] = "halo", ["ui.layout"] = "atlas", ["ui.fontOutline"] = "outline" }
 local skins, layouts = {}, {}
 Polestar = {
     Theme = {
@@ -97,8 +107,14 @@ Polestar = {
         SkinInfo = function() return {} end,
         LayoutInfo = function() return {} end,
         GuideParts = function() return LiveParts end,
+        OutlineFlags = function()
+            return ({ outline = "OUTLINE", thick = "THICKOUTLINE" })[settings["ui.fontOutline"]] or ""
+        end,
+        HasCapability = function(name)
+            return name == "guideParts.journey" or name == "surfaces.cardLayout"
+        end,
     },
-    -- (Polestar lays "While you're here" out by itself too, through this function of its own)
+    -- (Polestar lays "While you're here" out by itself too, through this function of its own, and says so)
     UI = { GuideFrame = { LayoutHere = function() if PolestarLaysHereOut then PolestarLaysHereOut() end return 40 end },
         -- (and places its pop-up card by itself, laying it out its own way each time)
         ClassToast = { Place = function() if PolestarPlacesToast then PolestarPlacesToast() end end } },
@@ -120,7 +136,7 @@ function ns.SetTrackerHidden(hidden) trackerHidden = hidden end
 function ns:Print(s) printed[#printed + 1] = s end
 local barOn = {}
 function ns.TrackerFont(kind)
-    return { GetFont = function() return "friz.ttf", kind == "zone" and 16 or 13, "OUTLINE" end,
+    return { GetFont = function() return "friz.ttf", kind == "zone" and 16 or 13, "" end,
         GetShadowOffset = function() return 1, -1 end, GetShadowColor = function() return 0, 0, 0, 1 end }
 end
 function ns.TrackerColor(key) if key == "Header" then return 0.75, 0.61, 0 elseif key == "Complete" then return 0.6, 0.6, 0.6 end return 0.8, 0.8, 0.8 end
@@ -132,7 +148,7 @@ function ns.TrackerZoneBar(frame, nameWidth, width, right)
 end
 assert(load(src, "PolestarSkin"))("KuroKit", ns)
 return { Region = Region, skins = skins, layouts = layouts, settings = settings, module = kept, printed = printed,
-    bar = function(frame) return barOn[frame] end, ns = ns,
+    bar = function(frame) return barOn[frame] end, ns = ns, followed = followed,
     holders = function() local out = {} for frame in pairs(barOn) do out[#out + 1] = frame end return out end,
     guideQuest = function() return guideQuests[#guideQuests] end,
     later = function() local due = soon soon = {} for _, fn in ipairs(due) do fn() end end,
@@ -143,7 +159,13 @@ env = lua.execute("return function(...) " + HARNESS + " end")(src)
 skin, layout = env.skins["kurokit"], env.layouts["kurokit"]
 assert skin is not None and layout is not None, "the skin or the layout didn't register"
 hooks = layout.hooks
-assert sorted(hooks.keys()) == ["guideLayout", "guidePerson", "guidePlace", "guideRender", "guideRow", "guideShows", "guideTitle"]
+# (Polestar's own functions for "While you're here" and the pop-up card as it made them, to compare with at 7b)
+here_func = lua.globals().Polestar.UI.GuideFrame.LayoutHere
+place_func = lua.globals().Polestar.UI.ClassToast.Place
+# (the later hooks, which this Polestar has: an older one refuses a layout with a hook it doesn't know)
+LATER = ["cardLayout", "guideHere", "guideJourney"]
+assert sorted(hooks.keys()) == sorted(LATER + ["guideLayout", "guidePerson", "guidePlace", "guideRender", "guideRow",
+                                               "guideShows", "guideTitle"]), sorted(hooks.keys())
 assert hooks.guideShows("progressFoot") is False and hooks.guideShows("tip") is None
 print("1 ok: the skin and the layout register with Polestar")
 
@@ -167,6 +189,22 @@ for words, reserve in (("Accept Proof of Profit", 0), ("Kill Mudfin Warrior", 24
     row.Text.SetPoint(row.Text, "TOPLEFT", row, "TOPLEFT", 30, -6)
     row.words, row.reserve = words, reserve
     rows.append(row)
+# (Polestar's reward pick under the second row's lines: "Take <item> - best vendor value", its chevron made at
+# the line's left once)
+pick = R(270)
+pick.Text, pick.Gain, pick.Chevron = R(), R(), R(10)
+pick.Gain.Hide(pick.Gain)
+pick.Chevron.Hide(pick.Chevron)
+pick.Chevron.SetPoint(pick.Chevron, "LEFT", pick, "LEFT", 0, 0)
+pick.Text.SetText(pick.Text, "Take Shinkicker Boots - best vendor value")
+rows[1].psGearPick = pick
+# (Polestar's line is 16 high, its words 11; the row as Polestar measured it, 60 high)
+lua.execute("""local pick, row = ...
+pick.height, row.height = 16, 60
+function pick:GetHeight() return self.height end
+function pick.Text:GetStringHeight() return 11 end
+function row:GetHeight() return self.height end
+function row:SetHeight(h) self.height = h end""", pick, rows[1])
 nav.Title, nav.Steps, nav.Menu, nav.Skip = R(), R(80), R(20), R(40)
 nav.Title.SetText(nav.Title, "Riverglades")
 one, two = R(18), R(18)
@@ -258,6 +296,16 @@ def polestar_pass(text_x=None, render=False):
         row.Text.SetWidth(row.Text, 300 - text_x - right)
         row.Sub.ClearAllPoints(row.Sub)
         row.Sub.SetPoint(row.Sub, "TOPLEFT", row.Text, "BOTTOMLEFT", 0, -2)
+        if row.psGearPick is not None:  # (GearPick.Paint and .Measure: the words at the left, the line from the left)
+            p = row.psGearPick
+            p.Text.ClearAllPoints(p.Text)
+            p.Text.SetPoint(p.Text, "LEFT", p.Chevron if p.Chevron.shown else p, "RIGHT" if p.Chevron.shown else "LEFT",
+                            4 if p.Chevron.shown else 0, 0)
+            p.ClearAllPoints(p)
+            p.SetPoint(p, "TOPLEFT", row.Text, "BOTTOMLEFT", 0, -3)
+            row.Sub.ClearAllPoints(row.Sub)
+            row.Sub.SetPoint(row.Sub, "TOPLEFT", p, "BOTTOMLEFT", 0, -3)
+            row.height = 60
         if row.Alt is not None:     # (a row's own button: Polestar puts it at the right each time)
             row.Alt.ClearAllPoints(row.Alt)
             row.Alt.SetPoint(row.Alt, "TOPRIGHT", row, "TOPRIGHT", -4, -2)
@@ -293,15 +341,58 @@ for i in range(3):
 a, b = rows
 assert a.Text.text == "- Accept Proof of Profit" and not a.Icon.shown and not a.Check.shown
 assert abs(a.Text.font[2] - 15.6) < 1e-6 and abs(a.Text.shadow[1] - 1.2) < 1e-6 and a.Text.font[3] == "OUTLINE" and list(a.Text.color.values()) == [0.8, 0.8, 0.8]
+# (the tracker's font is drawn outlined as Polestar's own texts are while its outline is on, else as the tracker's)
+env.settings["ui.fontOutline"] = "none"
+hooks.guideRow(a, None, None)
+assert a.Text.font[3] == "", a.Text.font
+env.settings["ui.fontOutline"] = "outline"
+hooks.guideRow(a, None, None)
+assert a.Text.font[3] == "OUTLINE", a.Text.font
 # (the edge is 8 in from a row's right: 292 across the window)
 assert points(a.Text) == [("TOPRIGHT", "TOPRIGHT", -8, -6)] and a.Text.justify == "RIGHT"
 assert points(b.Text) == [("TOPRIGHT", "TOPRIGHT", -32, -6)]
-assert points(a.Sub) == [("TOPRIGHT", "BOTTOMRIGHT", 0, -2)] and points(b.Sub) == [("TOPRIGHT", "BOTTOMRIGHT", 24, -2)]
+assert points(a.Sub) == [("TOPRIGHT", "BOTTOMRIGHT", 0, -2)]
+# (the reward pick: under the text, out to the edge as the line under it is, its words ending there at its top; the
+# line under it hangs from those words; both 2 further off than Polestar has them, the row 4 taller for it, so that
+# the 5 Polestar keeps under the words go under the step)
+assert points(pick) == [("TOPRIGHT", "BOTTOMRIGHT", 24, -5)], points(pick)
+assert points(pick.Text) == [("TOPRIGHT", "TOPRIGHT", 0, 0)] and pick.Text.justify == "RIGHT", points(pick.Text)
+assert points(b.Sub) == [("TOPRIGHT", "TOPRIGHT", 0, -16)], points(b.Sub)
+assert b.height == 64, b.height
+hooks.guideLayout(parts, 310, 120)
+assert b.height == 64, "the row grew twice"
+# (/kk polestarskin parts: the fonts of the lines around the pick, as drawn)
+lua.execute("LiveParts = ...", parts)
+before = len(said())
+env.module.OnSlash(env.module, "parts")
+fonts = [line for line in said()[before:] if " font: " in line]
+assert [line.split(" font: ")[0].strip() for line in fonts] == ["name", "place", "goal", "reward pick", "line under"], fonts
+lua.execute("local printed = ... for i = #printed, 1, -1 do printed[i] = nil end", env.printed)
+# (on a 1440 high screen a pixel is 768/1440 of a unit: the words' top at 100.1 is pixel 187.69, so they go up by
+# 0.31 of a pixel; their right end at 200 is pixel 375 already)
+lua.execute("PixelUtil = { GetPixelToUIUnitFactor = function() return 768 / 1440 end }")
+pick.Text.top, pick.Text.right = 100.1, 200
+hooks.guideLayout(parts, 310, 120)
+(name, _, x, y), = points(pick.Text)
+assert name == "TOPRIGHT" and abs(x) < 1e-9 and abs(y - (188 - 100.1 * 1440 / 768) * 768 / 1440) < 1e-9, points(pick.Text)
+lua.execute("PixelUtil = nil")
+pick.Text.top, pick.Text.right = None, None
+hooks.guideLayout(parts, 310, 120)
+assert points(pick.Text) == [("TOPRIGHT", "TOPRIGHT", 0, 0)] and b.height == 64, points(pick.Text)
+# (an upgrade: the gain at the very end, the words before it, the chevron just before the words)
+pick.Gain.Show(pick.Gain)
+pick.Gain.SetText(pick.Gain, "+12%")
+pick.Chevron.Show(pick.Chevron)
+pick.Text.SetText(pick.Text, "Thornroot Club")
+polestar_pass()
+assert points(pick.Gain) == [("TOPRIGHT", "TOPRIGHT", 0, 0)], points(pick.Gain)
+assert points(pick.Text) == [("TOPRIGHT", "TOPRIGHT", -32, 0)], points(pick.Text)
+assert points(pick.Chevron) == [("RIGHT", "TOPRIGHT", -(32 + 14 * 6 + 4), -5.5)], points(pick.Chevron)
 # (the window may hang past the screen's edge by its margin right of the text)
 assert list(window.clamp.values()) == [0, -18, 0, 0], list(window.clamp.values())
 # (a step whose rows all keep room for a button of their own: the edge stays where it is, and the button goes
 # before the text, 144 wide, which itself ends at the edge)
-a.Alt, a.reserve = R(20), 20
+a.Alt, a.reserve = R(20), 24   # (Polestar 0.4.5 keeps the button's width and 4 more)
 polestar_pass()
 assert points(a.Text) == [("TOPRIGHT", "TOPRIGHT", -8, -6)], points(a.Text)
 assert points(a.Alt) == [("TOPRIGHT", "TOPRIGHT", -(8 + 144 + 4), -2)], points(a.Alt)
@@ -406,6 +497,7 @@ def relaid():
     here.Label.SetPoint(here.Label, "TOPLEFT", here, "TOPLEFT", 12, -9)
     here.Label.right = 108
     hrow.Icon.Show(hrow.Icon)
+    hooks.guideHere(here, 310)                      # (Polestar's own word that it laid the block out)
 
 
 g.PolestarLaysHereOut = relaid
@@ -505,6 +597,7 @@ def polestar_places_toast():
     toast.Off.ClearAllPoints(toast.Off)
     toast.Off.SetPoint(toast.Off, "LEFT", toast.Later, "RIGHT", 4, 0)
     toast.height = 158
+    hooks.cardLayout(toast, "headsup", 310)         # (Polestar's own word that it laid the card out)
 
 
 lua.globals().PolestarPlacesToast = polestar_places_toast
@@ -597,9 +690,23 @@ jrow.Text.SetPoint(jrow.Text, "LEFT", jrow.Icon, "RIGHT", 9, 0)
 jrow.Time.SetPoint(jrow.Time, "RIGHT", jrow, "TOPRIGHT", -14, -12)
 jrow.Sub.SetPoint(jrow.Sub, "TOPLEFT", jrow.Text, "BOTTOMLEFT", 0, -2)
 jrow.Text.SetText(jrow.Text, "Hearth to Farholde Keep")
-journey = lua.table(frame=jf, head=jhead, dest=jdest, more=jmore, rows=lua.table(jrow),
-                    Refresh=lua.eval("function() if PolestarWritesJourney then PolestarWritesJourney() end end"))
+# (the Journey among the window's parts, its pieces on its frame by name; its own table has only the function
+# that writes the rows, and nothing of it is read)
+jf.Head, jf.Dest, jf.More, jf.Rows = jhead, jdest, jmore, lua.table(jrow)
+parts.journey = jf
+journey = lua.table(Refresh=lua.eval("function() if PolestarWritesJourney then PolestarWritesJourney() end end"))
 g.Polestar.UI.JourneyPanel = journey
+
+
+def writes(words, wrote=True):
+    """Polestar writes a row, and says so (not on its countdown, which writes the times)."""
+    def run():
+        jrow.Text.SetText(jrow.Text, words)
+        if wrote:
+            hooks.guideJourney(jf)
+    return run
+
+
 hooks.guideLayout(parts, 310, 120)
 assert points(jhead.Icon) == [("RIGHT", "RIGHT", -18, 0)] and points(jhead.Label) == [("RIGHT", "LEFT", -10, 0)]
 assert abs(jhead.Label.font[2] - 15.6) < 1e-6 and list(jhead.Label.color.values()) == [0.75, 0.61, 0]
@@ -613,14 +720,15 @@ assert jrow.Bar.alpha == 0
 # (a second pass moves nothing; Polestar writing a row anew by itself puts the glyph before the new words)
 hooks.guideLayout(parts, 310, 120)
 assert points(jrow.Time) == [("RIGHT", "TOPRIGHT", -18, -12)] and points(jhead.Icon) == [("RIGHT", "RIGHT", -18, 0)]
-g.PolestarWritesJourney = lambda: jrow.Text.SetText(jrow.Text, "Walk to the dock")
+g.PolestarWritesJourney = writes("Walk to the dock")
 journey.Refresh()
 assert points(jrow.Icon) == [("RIGHT", "RIGHT", -(96 + 7), 0)], points(jrow.Icon)
 # (Polestar refreshes it every second for its countdown: with the same words, nothing is touched)
 jrow.Icon.ClearAllPoints(jrow.Icon)
+g.PolestarWritesJourney = writes("Walk to the dock", wrote=False)
 journey.Refresh()
 assert points(jrow.Icon) == [], "the row was dressed again though nothing changed"
-g.PolestarWritesJourney = lambda: jrow.Text.SetText(jrow.Text, "Walk to the quay")
+g.PolestarWritesJourney = writes("Walk to the quay")
 journey.Refresh()
 assert points(jrow.Icon) == [("RIGHT", "RIGHT", -(96 + 7), 0)], points(jrow.Icon)
 # (the x of a way to a point of your own: it goes to the edge, and the arrow, which Polestar hangs on it, with it)
@@ -642,12 +750,14 @@ print("6b ok: the Journey: its heading's name before the time and the arrow at t
 layout.onLeave("kurokit", parts, True)
 assert points(a.Text) == [("TOPLEFT", "TOPLEFT", 26, -6)] and a.Text.justify == "LEFT"
 assert a.Icon.shown and a.Check.shown and a.Sub.justify == "LEFT" and points(a.Sub) == [("TOPLEFT", "BOTTOMLEFT", 0, -2)]
+assert pick.Text.justify == "LEFT" and points(pick.Chevron) == [("LEFT", "LEFT", 0, 0)] and b.height == 60
 assert points(person.Name) == [("TOPLEFT", "TOPLEFT", 30, -10)] and person.Icon.shown
 assert person.Name.text == "Ghostmaw |Tgroup:0:0|t", person.Name.text
 assert points(banner.Close) == [("TOPRIGHT", "TOPRIGHT", -5, -3)], points(banner.Close)
 assert points(banner.Jump.Label) == [("LEFT", "LEFT", 0, 0)] and points(banner.Jump.Arrow) == [("LEFT", "RIGHT", 3, 0)]
 assert nav.psFitTitle is None and nav.Title.justify == "LEFT" and points(nav.Menu) == [("RIGHT", "RIGHT", -8, 0)]
-assert points(nav.Steps) == [("LEFT", "LEFT", 6, 0)] and sw.Icon.alpha == 1 and here.Panel.alpha == 1
+assert points(nav.Steps) == [("LEFT", "LEFT", 4, 0)] and sw.Icon.alpha == 1 and here.Panel.alpha == 1
+assert points(nav.Title) == [("LEFT", "RIGHT", 8, 0)], points(nav.Title)
 assert sw.Icon.width == 14 and sw.Chevron.width == 10
 assert points(pace.Icon) == [("LEFT", "LEFT", 12, -1)] and points(tip.Toggle) == [("TOPLEFT", "TOPLEFT", 10, -3)]
 assert tip.Text.justify == "LEFT" and points(tip.Text) == [("TOPLEFT", "TOPLEFT", 30, -6)]
@@ -677,6 +787,14 @@ assert points(jhead.Close) == [("RIGHT", "RIGHT", -8, 0)], points(jhead.Close)
 layout.onLeave("kurokit", None, True)
 assert not said(), said()
 print("7 ok: leaving puts the anchors, the glyphs, the tick boxes and the alignment back")
+
+# Polestar's own functions for the three are left alone: no post-hook on any of them, and each the same function.
+theirs = sorted(name for name in ("LayoutHere", "Refresh", "Place") if env.followed[name])
+assert theirs == [], theirs
+assert same(g.Polestar.UI.JourneyPanel.Refresh, journey.Refresh)
+assert same(g.Polestar.UI.GuideFrame.LayoutHere, here_func) and same(g.Polestar.UI.ClassToast.Place, place_func)
+print("7b ok: Polestar's hooks for While you're here, the Journey and the pop-up card are taken, and none of its own "
+      "functions followed")
 
 # A part that errors is kept from Polestar, said once, and the rest goes on.
 # A fresh install: picked by itself at the first login with Polestar there, once.

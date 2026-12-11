@@ -23,7 +23,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Trainer", {
     title = "Upcoming Spells",
-    group = "Gameplay",
+    group = "Quests",
     desc = "Beside your spellbook: the spells your class trainer will teach you at the next levels, with the cost, "
         .. "read from the trainer's list on your last visit.",
     defaults = {},

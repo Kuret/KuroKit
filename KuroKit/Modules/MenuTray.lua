@@ -18,7 +18,7 @@ local _, ns = ...
 
 local M = ns:NewModule("MenuTray", {
     title = "Micro Menu & Bags",
-    group = "Interface",
+    group = "General",
     desc = "Hide the micro menu and bag bar until you hover their spot; they slide in from the screen edge. Place them with Edit Mode.",
 })
 

@@ -41,12 +41,10 @@
 -- Blizzard's bank frame has to stay shown for the bank to stay open (hiding
 -- it ends the visit), so it is shrunk to nothing and made clear instead.
 -- The Profession and Camping groups go by the items' English names.
--- Polestar's marks: Polestar paints bag buttons of the addons it knows. One
--- of those hands it every button through a global table EUI_Bags with one
--- function; where that addon isn't installed, this file puts up that table
--- (before Polestar loads: KuroKit comes first in the alphabet) and hands
--- Polestar our buttons the same way.
--- Off while Baganator or another bag addon is loaded.
+-- Polestar's marks: its own call for a bag window (Polestar.API.PaintBagButton,
+-- since Polestar 0.4.5) for every button as it is filled.
+-- Off while Baganator or another bag addon is loaded, and while DS Forever plays the game (its second screen
+-- shows the bags, starting from Blizzard's own bag frames coming up, which this file would put away).
 -- Cost: nothing while closed but a flag per bag event; open, one layout per
 -- frame at most when something changed, and a look at Blizzard's state four
 -- times a second.
@@ -54,7 +52,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Bags", {
     title = "Bags",
-    group = "Interface",
+    group = "Items",
     desc = "A bag window and a bank window in the default look with the items grouped (consumables, soulbound, "
         .. "equipment, crafting, profession, camping, junk last), identical items as one and the free slots as "
         .. "one. They open wherever the game's bags and bank do. Not while Baganator is on.",
@@ -134,12 +132,11 @@ local function Camping(name)
     return CAMPING[name] or name:sub(1, 11) == "blueprint: " or name:sub(-10) == "herb seeds"
 end
 
--- Polestar's marks (see the top): the painters handed to EUI_Bags.RegisterItemOverlayIcon, by who gave them.
-local painters = {}
-if _G.EUI_Bags == nil then
-    _G.EUI_Bags = { RegisterItemOverlayIcon = function(name, paint)
-        if type(paint) == "function" then painters[name or #painters + 1] = paint end
-    end }
+-- Polestar's marks (see the top): its own call, where the Polestar that is installed has it.
+local function PolestarPaint()
+    local api = type(_G.Polestar) == "table" and _G.Polestar.API
+    local paint = type(api) == "table" and api.PaintBagButton
+    return type(paint) == "function" and paint or nil
 end
 
 local bags, bank        -- the two windows (views, below); nil while the module is off
@@ -149,7 +146,6 @@ local lastHeld = 4      -- the last bag there is (a crafting bag comes after tho
 local keyring           -- the keyring's bag ID while this client has one, else nil
 local levels = {}       -- button -> its item level text
 local auctions = {}     -- button -> its "AH"
-local details = {}      -- what a painter is handed with a button: { bag, slot, info, itemLink }
 local pending = false   -- a look at Blizzard's bags is due
 local syncing = false   -- we are the one opening or closing them
 local sincePoll = 0
@@ -311,11 +307,9 @@ local function Paint(entry)
         auctions[button] = mark
     end
     if mark then mark:SetShown(auction and true or false) end
-    -- Polestar's marks (an empty slot too: it takes its marks off).
-    if next(painters) then
-        details.bag, details.slot, details.info, details.itemLink = bag, slot, info, info and info.hyperlink
-        for _, paint in pairs(painters) do pcall(paint, button, details) end
-    end
+    -- Polestar's marks (an empty slot too: it takes its marks off)
+    local own = PolestarPaint()
+    if own then pcall(own, button, bag, slot, info and info.hyperlink) end
 end
 
 local function Named(name, list)
@@ -749,27 +743,31 @@ end
 
 function M:OnSlash()
     if not bags then
-        ns:Print("Bags: off (another bag addon is loaded, or the game's bag frames aren't there)")
+        ns:Print(ns.DualScreen and ns.DualScreen()
+            and "Bags: off (DS Forever shows the bags on its second screen, from the game's own bag frames)"
+            or "Bags: off (another bag addon is loaded, or the game's bag frames aren't there)")
         return
     end
     local open, all, keys = OpenCount()
-    local made, marks = 0, 0
+    local made = 0
     for _, view in ipairs({ bags, bank }) do
         for _, row in pairs(view.buttons) do made = made + #row end
     end
-    for _ in pairs(painters) do marks = marks + 1 end
+    local own = PolestarPaint()
     ns:Print(("Bags: window %s; Blizzard's bags %d of %d open%s; %d buttons made, %d shown in the bags")
         :format(bags.window:IsShown() and "open" or "closed", open, all, keys and ", keyring open" or "", made,
         #bags.shown))
-    ns:Print(("  bank window %s (%d shown, Blizzard's own %s); %d addon(s) paint marks on the items")
+    ns:Print(("  bank window %s (%d shown, Blizzard's own %s); marks on the items: %s")
         :format(bank and bank.window:IsShown() and "open" or "closed", bank and #bank.shown or 0,
-        ownBank and "in use" or bankWas and "tucked away" or "as it is", marks))
+        ownBank and "in use" or bankWas and "tucked away" or "as it is",
+        own and "Polestar's, by its own call" or "none (Polestar 0.4.5 or newer paints them)"))
 end
 
 function M:OnEnable()
     for _, name in ipairs(OTHER_ADDONS) do
         if C_AddOns.IsAddOnLoaded(name) then return end
     end
+    if ns.DualScreen and ns.DualScreen() then return end
     if not (ContainerFrameCombinedBags and IsBagOpen and C_Container and C_Container.GetContainerItemInfo) then
         return
     end

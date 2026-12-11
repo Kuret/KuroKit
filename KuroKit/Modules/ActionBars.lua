@@ -12,7 +12,7 @@ local _, ns = ...
 
 local M = ns:NewModule("ActionBars", {
     title = "Action Bars",
-    group = "Interface",
+    group = "Frames",
     desc = "Action button icons turn red while the spell is out of range of your target.",
 })
 

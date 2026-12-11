@@ -22,7 +22,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Tooltip", {
     title = "Tooltip at Cursor",
-    group = "Interface",
+    group = "Items",
     desc = "Tooltips follow the mouse cursor, just below and to the right of it, instead of sitting in the corner.",
 })
 

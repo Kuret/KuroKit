@@ -24,7 +24,7 @@ local _, ns = ...
 
 local M = ns:NewModule("FlightTimer", {
     title = "Flight Timer",
-    group = "Gameplay",
+    group = "Map & Travel",
     desc = "While on a flight path: origin, destination and time left at the top of the screen. Follows the game's "
         .. "'land at next flight path' button. The flight master's map shows each destination's flight time.",
 })

@@ -5,10 +5,13 @@ import sys
 import lupa
 
 src = open(sys.argv[1], encoding="utf-8").read()
+# Polestar's own call for what a quest still asks for (Polestar.API.IsItemNeeded, since 0.4.5) is what is
+# asked, never the function behind it; a second argument "api" is still taken, and changes nothing.
+API = True
 lua = lupa.LuaRuntime(unpack_returned_tuples=True)
 
 HARNESS = r"""
-local src = ...
+local src, API = ...
 local all = {}
 local function Region(parent)
     local f = { parent = parent, shown = true, scripts = {}, lines = {} }
@@ -162,7 +165,8 @@ for _, key in ipairs({ "ItemSellFrame", "CommoditiesSellFrame" }) do
 end
 -- Polestar's word on what a quest still asks for, and the quest log's own goals.
 local needed, goal = {}, nil
-Polestar = { QuestDB = { IsItemNeeded = function(id) return needed[id] or false end } }
+Polestar = { API = { IsItemNeeded = function(id) return needed[id] or false end },
+    QuestDB = { IsItemNeeded = function() error("the function behind Polestar's call was asked") end } }
 C_QuestLog = {
     GetNumQuestLogEntries = function() return goal and 2 or 0 end,
     GetInfo = function(index) return index == 1 and { isHeader = true } or { questID = 77 } end,
@@ -253,7 +257,7 @@ return {
 }
 """
 
-env = lua.execute("return function(...) " + HARNESS + " end")(src)
+env = lua.execute("return function(...) " + HARNESS + " end")(src, API)
 g = lua.globals()
 button = [None]
 

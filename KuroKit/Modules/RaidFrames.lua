@@ -26,7 +26,7 @@ local _, ns = ...
 
 local M = ns:NewModule("RaidFrames", {
     title = "Raid Frames",
-    group = "Interface",
+    group = "Frames",
     desc = "Raid-style party and raid frames in the same rounded bronze plate as the unit frames. A frame pulses in "
         .. "the debuff's colour when you can cure it.",
 })

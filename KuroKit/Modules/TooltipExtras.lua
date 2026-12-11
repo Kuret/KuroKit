@@ -20,7 +20,7 @@ local _, ns = ...
 
 local M = ns:NewModule("TooltipExtras", {
     title = "Tooltip Extras",
-    group = "Interface",
+    group = "Items",
     desc = "Extra information and colours on tooltips: class, faction, level and guild colours, item quality border, target, guild rank, spec and role, mount, buffs and stack size.",
 })
 

@@ -28,7 +28,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Windows", {
     title = "Movable Windows",
-    group = "Interface",
+    group = "General",
     desc = "Drag Blizzard's windows by their empty space (they snap to edges), scroll on the title bar to scale, "
         .. "right-click the title bar for 100%. The world map's bottom-right corner resizes it. Positions are "
         .. "remembered. /kk windows reset forgets them.",

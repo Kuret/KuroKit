@@ -334,7 +334,7 @@ end
 -- Modules
 --   local M = ns:NewModule("Name", {
 --       title = "Shown in settings",  desc = "one line",
---       group = "Interface",          -- settings tab (General, Interface, Chat & Map, Gameplay, Developer)
+--       group = "Frames",             -- settings tab (GROUPS in Core/Options.lua)
 --       alwaysOn = true,              -- pure settings module: no Enabled checkbox
 --       defaults = { key = value, ... },
 --       options = { ... },            -- settings rows, see Core/Options.lua

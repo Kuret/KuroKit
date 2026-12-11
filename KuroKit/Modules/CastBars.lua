@@ -18,7 +18,7 @@ local _, ns = ...
 
 local M = ns:NewModule("CastBars", {
     title = "Cast Bars",
-    group = "Interface",
+    group = "Frames",
     desc = "Blizzard's cast bars in the flight timer's look: soft drop shadow, the spell name in gold and the time left "
         .. "by the bar's ends, outlined; target and focus bars slightly larger, and a latency zone at the end of your "
         .. "own casts. Your cast bar's size: Edit Mode.",

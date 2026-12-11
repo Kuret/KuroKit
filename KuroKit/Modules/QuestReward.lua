@@ -14,7 +14,7 @@ local _, ns = ...
 
 local M = ns:NewModule("QuestReward", {
     title = "Best Quest Reward",
-    group = "Interface",
+    group = "Quests",
     desc = "When a quest lets you choose a reward, the one that sells for the most gets a gold coin on its icon "
         .. "(quest frame and quest log).",
 })

@@ -28,7 +28,7 @@ local _, ns = ...
 
 local M = ns:NewModule("UnitFrameSkin", {
     title = "Unit Frame Skin",
-    group = "Interface",
+    group = "Frames",
     desc = "Player, target, focus, pet, party and boss frames as one block: a square portrait and taller health and mana bars "
         .. "in a bronze-lined plate, with the level in a small box (Blizzard's frames underneath; Edit Mode as usual).",
 })

@@ -44,7 +44,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Nameplates", {
     title = "Nameplates",
-    group = "Interface",
+    group = "Combat",
     desc = "Friendly players, NPCs and pets show only their name (class colour, NPC colours, pet blue) with the guild or "
         .. "NPC title under it. Enemy cast bars show the spell, icon and target, health shows as percentage (left) and value (right), "
         .. "all your own debuffs show on enemies, and quest mobs show your objective progress next to the health bar.",

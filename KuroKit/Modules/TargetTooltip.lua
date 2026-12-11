@@ -19,7 +19,7 @@ local _, ns = ...
 
 local M = ns:NewModule("TargetTooltip", {
     title = "Controller Target Tooltip",
-    group = "Interface",
+    group = "Controller",
     desc = "While you use a controller, the tooltip of your target, or of what you aim at (soft targeting), "
         .. "stays in the default tooltip spot as long as you target or aim at it. Hidden again as soon as you use the mouse or keyboard.",
 })

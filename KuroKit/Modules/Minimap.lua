@@ -31,7 +31,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Minimap", {
     title = "Square Minimap",
-    group = "Chat & Map",
+    group = "Map & Travel",
     desc = "A square minimap in the bronze frame of Forever's windows, the zone in its title bar and FPS, clock and mail inside it; addon menu, tracking, "
         .. "calendar and coordinates appear while you hover it. Addon minimap buttons move into Blizzard's addon menu. "
         .. "Mouse wheel zooms; left-click the clock for the calendar, right-click for the stopwatch and alarm. Size and position stay in Edit Mode.",

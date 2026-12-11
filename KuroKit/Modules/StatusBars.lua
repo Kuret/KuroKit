@@ -19,7 +19,7 @@ local _, ns = ...
 
 local M = ns:NewModule("StatusBars", {
     title = "XP & Reputation Bars",
-    group = "Interface",
+    group = "General",
     desc = "Hide the experience and reputation bars until you hover their spot; they slide in from the screen edge. "
         .. "Experience always stays in Status Bar 1. Place them with Edit Mode.",
 })

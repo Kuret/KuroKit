@@ -18,7 +18,7 @@ local _, ns = ...
 
 local M = ns:NewModule("UnitFrames", {
     title = "Unit Frames",
-    group = "Interface",
+    group = "Frames",
     desc = "Blizzard's unit frames with players' health bars in class colour, health as value and percentage, and "
         .. "without portrait combat text, resting glow and leader icons (resting: your level number turns blue).",
 })

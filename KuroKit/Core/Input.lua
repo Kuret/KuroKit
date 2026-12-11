@@ -34,7 +34,27 @@ function ns.PadInterface()
     return InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() and true or false
 end
 function ns.InputModeReason() return reason end
+-- DS Forever plays this game (the two-screen launcher for the AYN Thor; its add-ons are WowCompanion and more of
+-- that name): its add-ons are loaded and the game's gamepad interface is on, which that launcher sets for every
+-- session of its own, on the handheld and on a PC it streams from. It shows the bags and what an NPC says on
+-- the second screen, going by Blizzard's own windows; KuroKit's stand-ins for those windows stay out then
+-- (Modules/Bags.lua, Modules/QuestDialogue.lua). Not at a desk where its add-ons were left in the folder: the
+-- game's own interface is the keyboard's there. Asked at login (a module's OnEnable) and later.
+function ns.DualScreen()
+    return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("WowCompanion") and ns.PadInterface()
+        and true or false
+end
+
+-- For Modules/Controller.lua: keyboard keys that are the controller's (Steam Input sends them for buttons the
+-- game's own controller support doesn't know), and whether the controller moves the pointer itself (a
+-- trackpad as the mouse): the mouse moving or clicking says nothing about what you play with then.
+local owned, mouseIsPad = {}, false
+function ns.PadOwnedKeys(keys, mouse) owned, mouseIsPad = keys or {}, mouse and true or false end
 function ns.OnInputMode(fn) callbacks[#callbacks + 1] = fn end
+-- A key of the keyboard itself was pressed (not Shift, Ctrl or Alt, not a key that is the controller's): for
+-- what stays the controller's while the mouse is used beside it (Modules/Controller.lua's bar).
+local typed = {}
+function ns.OnKeyboardKey(fn) typed[#typed + 1] = fn end
 
 local function PadEnabled()
     return GetCVar("GamePadEnable") == "1"
@@ -80,7 +100,7 @@ end
 function ns.PadSeen(why) PadUsed(why or "controller") end
 
 local function MouseUse(why)
-    if GetTime() - lastPadUse < PAD_SETTLE then return end
+    if mouseIsPad or GetTime() - lastPadUse < PAD_SETTLE then return end
     Set(false, why)
 end
 
@@ -98,7 +118,11 @@ watcher:SetScript("OnUpdate", function(self, elapsed)
         if StickHeld() then lastPadUse = GetTime() else MouseUse("mouse moved") end
     end
 end)
-function watcher.OnMouseDown() MouseUse("mouse click") end
+function watcher.OnMouseDown()
+    -- (the game's own controller cursor is on: its click is a controller button's)
+    if IsGamePadCursorControlEnabled and IsGamePadCursorControlEnabled() then return end
+    MouseUse("mouse click")
+end
 
 -- Keys: every press passes on to the game. Propagation can't be set in combat
 -- (a /reload in combat), so keyboard input is only enabled together with it.
@@ -113,10 +137,11 @@ ns:OutOfCombat(function()
 end)
 keys:SetScript("OnKeyDown", function(_, key)
     if type(key) ~= "string" or (issecretvalue and issecretvalue(key)) then return end
-    if key:find("^PAD") then
+    if key:find("^PAD") or owned[key] then
         PadUsed("controller button")
     elseif not MODIFIERS[key] and GetTime() - lastPadUse > 0.1 then
         Set(false, "keyboard key")
+        for i = 1, #typed do ns.safecall(typed[i], key) end
     end
 end)
 

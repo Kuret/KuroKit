@@ -32,17 +32,21 @@
 --     own, as a zone does in the tracker: "While you're here", a notice (its
 --     first line), the class card and the other guide's card each get their
 --     heading in the tracker's zone font, gold, over the bar.
---     "While you're here" is also laid out by Polestar outside its layout
---     pass (when a distance changes), with no hook: for that one function of
---     Polestar's own (UI.GuideFrame.LayoutHere, not part of the Skin API) a
---     post-hook runs the mirroring again; where that function isn't there,
---     the block is only right until Polestar next touches it.
---     Polestar's pop-up card (a dungeon or a class quest is open to you) is
---     a frame of its own on the window's edge, with no hook for a layout
---     either: Polestar's placing of it (UI.ClassToast.Place, not part of
---     the Skin API) is followed in the same way, and the card laid out
---     again as a section: its title the heading, its lines and buttons
---     right-aligned to the edge.
+--     Three things Polestar lays out outside the window's layout pass:
+--     "While you're here" (when a distance changes), the Journey (a leg
+--     done, a new route) and its pop-up card (a dungeon or a class quest is
+--     open to you: a frame of its own on the window's edge). Polestar says
+--     so through three more hooks, which the layout takes where the
+--     installed Polestar has them (Theme.HasCapability; one it doesn't know
+--     makes it refuse the whole layout):
+--       guideHere    after it laid "While you're here" out: mirrored again
+--       guideJourney after it wrote the Journey's rows: mirrored again
+--       cardLayout   after it laid the pop-up card out: laid out again as
+--                    a section, its title the heading, its lines and
+--                    buttons right-aligned to the edge
+--     On a Polestar from before those hooks (before 0.4.5), "While you're
+--     here" is only right until Polestar next lays it out by itself, and
+--     the Journey and the pop-up card keep Polestar's own layout.
 --       guidePlace   asked for every card Polestar is about to stack in the
 --                    window, right after Polestar laid that card out: the
 --                    class card and the "another guide's step is close by"
@@ -90,7 +94,7 @@ local _, ns = ...
 
 local M = ns:NewModule("PolestarSkin", {
     title = "Polestar Skin",
-    group = "Interface",
+    group = "Quests",
     desc = "For the Polestar addon: its guide window made to read like the quest tracker (no frame, right-aligned, "
         .. "the title as a zone heading, goals as plain lines). Picked by itself the first time; "
         .. "/kk polestarskin off goes back, /kk polestarskin picks it again.",
@@ -131,9 +135,6 @@ local problem               -- the first error a part of the layout ran into
 local changed = setmetatable({}, { __mode = "k" }) -- a frame of Polestar's -> what was changed on it
 local cards = setmetatable({}, { __mode = "k" })   -- a card of Polestar's that isn't a part of the window: seen
 local bars = setmetatable({}, { __mode = "k" })    -- a heading's text -> the frame its bar is on, and the bar
-local hereHooked = false -- Polestar's own laying out of "While you're here" is followed
-local journeyHooked = false -- and its own writing of the Journey's rows
-local toastHooked = false -- and its placing of the pop-up card
 
 -- Whether a part of Polestar's is a region that can be shown and hidden, and is shown.
 local function Showing(region)
@@ -168,6 +169,14 @@ local function Theme()
     end
 end
 
+-- Whether the installed Polestar's Skin API has something that came after version 2's first release, by the
+-- name Polestar gives it (a capability): "guideParts.journey" (the Journey among a window's parts, and the hooks
+-- guideJourney and guideHere), "surfaces.cardLayout" (the hook for the pop-up card).
+local function Offers(name)
+    local theme = Theme()
+    return theme ~= nil and type(theme.HasCapability) == "function" and theme.HasCapability(name) == true
+end
+
 ---------------------------------------------------------------------------
 -- The layout's hooks
 ---------------------------------------------------------------------------
@@ -184,12 +193,17 @@ local function Guarded(what, part)
 end
 
 -- A text in one of the tracker's fonts ("line", "zone"), where the tracker is there to ask: as large on
--- screen as the tracker's own (`frame`: what the text is on, for its scale).
+-- screen as the tracker's own (`frame`: what the text is on, for its scale). Outlined as Polestar's own texts
+-- are when its font outline is on (Polestar.Theme.OutlineFlags, its setting ui.fontOutline), so that the
+-- window's texts are drawn alike.
 local function TrackerFont(text, kind, frame)
     local font = ns.TrackerFont and ns.TrackerFont(kind)
     if not (font and font.GetFont) then return end
     local file, size, flags = font:GetFont()
     if not (file and size) then return end
+    local theme = Theme()
+    local outline = theme and type(theme.OutlineFlags) == "function" and theme.OutlineFlags()
+    if type(outline) == "string" and outline ~= "" then flags = outline end
     local theirs = ns.TrackerScale and ns.TrackerScale()
     local ours = type(frame) == "table" and frame.GetEffectiveScale and frame:GetEffectiveScale()
     local by = theirs and ours and ours > 0 and theirs / ours or 1
@@ -250,6 +264,37 @@ local function Row(row, _, info)
     end
 end
 
+-- A text moved by less than a pixel, so that its top and its right end fall on whole pixels of the screen: a small
+-- outlined font drawn across two pixel rows looks heavier than the same font on one (Polestar's lines under a goal
+-- are some 13 pixels tall on a 1440 high screen).
+local function OnPixels(text)
+    local factor = PixelUtil and PixelUtil.GetPixelToUIUnitFactor and PixelUtil.GetPixelToUIUnitFactor()
+    local scale = text.GetEffectiveScale and text:GetEffectiveScale()
+    local top, right = text:GetTop(), text:GetRight()
+    if not (factor and factor > 0 and scale and scale > 0 and top and right) then return end
+    local pixel = factor / scale
+    local function By(at)
+        local n = at / pixel
+        return (math.floor(n + 0.5) - n) * pixel
+    end
+    local dx, dy = By(right), By(top)
+    if math.abs(dx) < 0.001 and math.abs(dy) < 0.001 then return end
+    local points = {}
+    for i = 1, text:GetNumPoints() do points[i] = { text:GetPoint(i) } end
+    for _, p in ipairs(points) do text:SetPoint(p[1], p[2], p[3], (p[4] or 0) + dx, (p[5] or 0) + dy) end
+end
+
+-- A text right-aligned. The game draws a text whose alignment alone changed where it was, until its words, font
+-- or width change: the words are written again, so it is drawn at the right.
+local function RightAligned(text)
+    text:SetJustifyH("RIGHT")
+    local words = text.GetText and text:GetText()
+    if type(words) == "string" and words ~= "" and text.SetText then
+        text:SetText("")
+        text:SetText(words)
+    end
+end
+
 -- Who to see, after Polestar laid its header out: the name to the right edge (the lines under it hang on
 -- the name and are as wide, so they only need to be right-aligned). `edge`: where the right edge is, when
 -- that is known (the layout's own pass, after the rows); else a guess that pass corrects.
@@ -277,8 +322,25 @@ local function Person(person, width, edge)
     name:ClearAllPoints()
     name:SetPoint("TOPRIGHT", person, "TOPRIGHT", -inset, y)
     name:SetJustifyH("RIGHT")
+    -- (the lines under it, where the place is and why: each under the one before, ending where the name ends,
+    -- whatever room Polestar left them)
+    local above = name
     for _, key in ipairs({ "Where", "Why" }) do
-        if person[key] and person[key].SetJustifyH then person[key]:SetJustifyH("RIGHT") end
+        local line = person[key]
+        if type(line) == "table" and line.SetJustifyH then
+            RightAligned(line)
+            if Showing(line) and line.ClearAllPoints then
+                own.lines = true
+                line:ClearAllPoints()
+                line:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -3)
+                above = line
+            end
+        end
+    end
+    -- (on whole pixels, each after the one it hangs from)
+    OnPixels(name)
+    for _, key in ipairs({ "Where", "Why" }) do
+        if Showing(person[key]) and person[key].GetNumPoints then OnPixels(person[key]) end
     end
     if Showing(person.Icon) then
         own.icon = true
@@ -342,11 +404,14 @@ local function Before(frame, edge, wide, mark, gap)
 end
 
 -- What a row keeps at its right for its own buttons and count, as Polestar measures it (its numbers): the
--- "other way" button, "Share", an optional goal's "Skip", and the count's column.
+-- group finder's button and the "other way" button (4 past their width), "Share", an optional goal's "Skip",
+-- and the count's column.
 -- It comes back as all of it, and the buttons' share.
 local function Kept(row)
     local buttons, column = 0, 0
-    if Showing(row.Alt) then buttons = buttons + 20 end
+    for _, key in ipairs({ "psFinder", "Alt" }) do
+        if Showing(row[key]) and row[key].GetWidth then buttons = buttons + (row[key]:GetWidth() or 0) + 4 end
+    end
     for _, key in ipairs({ "Share", "Skip" }) do
         if Showing(row[key]) and row[key].GetWidth then buttons = buttons + (row[key]:GetWidth() or 0) + 2 end
     end
@@ -362,6 +427,33 @@ end
 -- count, a button). The margin is that room less what the row keeps for its own (so a step whose every row
 -- has a button doesn't move the edge in), the least over the rows; the edge is that far in from a row's
 -- right. It comes back in the window's own coordinates, and is kept for a pass that has no rows.
+-- Polestar's reward pick under a turn-in ("Take <item> - best vendor value", "^ <item> +12%", "Reward: ..."):
+-- its words end at the line's right end, the gain after them at the very end, the chevron just before them;
+-- all at the top of the line, which Polestar makes taller than its words (returned: the words' height).
+-- Polestar sets the words' anchor on every paint and the line's own on every measure; the chevron's only once.
+-- (it stands this much further from the line above and the line under than Polestar puts it, so that the turn-in's
+-- lines don't read as one block)
+local PICK_GAP = 2
+local function GearPick(pick)
+    local text, gain, chevron = pick.Text, pick.Gain, pick.Chevron
+    if not (type(text) == "table" and text.SetJustifyH and text.ClearAllPoints) then return end
+    local high = text.GetStringHeight and text:GetStringHeight() or 0
+    local after = 0
+    if Showing(gain) and gain.ClearAllPoints then
+        gain:ClearAllPoints()
+        gain:SetPoint("TOPRIGHT", pick, "TOPRIGHT", 0, 0)
+        after = Wide(gain) + 8
+    end
+    text:ClearAllPoints()
+    text:SetPoint("TOPRIGHT", pick, "TOPRIGHT", -after, 0)
+    RightAligned(text)
+    if Showing(chevron) and chevron.ClearAllPoints then
+        chevron:ClearAllPoints()
+        chevron:SetPoint("RIGHT", pick, "TOPRIGHT", -(after + Wide(text) + 4), -high / 2)
+    end
+    return high
+end
+
 -- A row's own buttons go before its text (Polestar puts them back at the right each time it measures the
 -- row), so that the text ends at the edge, or at its count.
 local function Rows(parts)
@@ -394,13 +486,13 @@ local function Rows(parts)
             local count = row.psCountCol
             if Showing(count) and count.SetPoint then count:SetPoint("RIGHT", row, "RIGHT", -(at.bare - 4), 0) end
             local before = at.right + Wide(text) + 4
-            for _, key in ipairs({ "Alt", "Share", "Skip" }) do
+            for _, key in ipairs({ "psFinder", "Alt", "Share", "Skip" }) do
                 local button = row[key]
                 local across, down
                 if Showing(button) and button.GetNumPoints then across, down = Offsets(button, "TOPRIGHT") end
                 if down then
                     button:SetPoint("TOPRIGHT", row, "TOPRIGHT", -before, down)
-                    before = before + (button:GetWidth() or 0) + 2
+                    before = before + (button:GetWidth() or 0) + ((key == "psFinder" or key == "Alt") and 4 or 2)
                 end
             end
         end
@@ -418,6 +510,45 @@ local function Rows(parts)
             sub:SetJustifyH("RIGHT")
             at.own.sub = true
         end
+        -- (the reward pick, under the lines above it: out to the edge as they are; Polestar hangs it from the
+        -- left end of the line above on every measure)
+        local pick = row.psGearPick
+        if Showing(pick) and pick.GetNumPoints and pick:GetNumPoints() > 0 then
+            local point, above, _, _, down = pick:GetPoint(1)
+            if point == "TOPLEFT" and above then
+                pick:ClearAllPoints()
+                pick:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", above == text and (at.right - margin) or 0,
+                    (down or 0) - PICK_GAP)
+            end
+            local high = GearPick(pick)
+            at.own.pick = true
+            -- (Polestar's line is taller than its words: the line under hangs from the words, so the room
+            -- left over goes under the step, before the next one)
+            local tall = pick:GetHeight() or 0
+            local grow = PICK_GAP
+            if Showing(sub) and at.own.subUnder == pick then
+                local spare = high and math.max(0, tall - high) or 0
+                sub:ClearAllPoints()
+                sub:SetPoint("TOPRIGHT", pick, "TOPRIGHT", 0,
+                    (at.own.subDown or 0) - PICK_GAP - (spare > 0.5 and high or tall))
+                grow = grow + PICK_GAP
+            end
+            -- (the row grows by those gaps; Polestar sizes it anew on every measure, and a row folding shut is
+            -- left to Polestar)
+            local rowTall, grown = row:GetHeight() or 0, at.own.grown
+            local folding = row.psK and row.psK < 1
+            if not folding and not (grown and math.abs(rowTall - grown.to) < 0.01) then
+                at.own.grown = { from = rowTall, to = rowTall + grow }
+                row:SetHeight(rowTall + grow)
+            end
+        end
+        -- (its lines on whole pixels, each after the one it hangs from; the rows above are already sized)
+        OnPixels(text)
+        if Showing(pick) then
+            OnPixels(pick.Text)
+            if Showing(pick.Gain) then OnPixels(pick.Gain) end
+        end
+        if Showing(sub) then OnPixels(sub) end
     end
     local own = type(window) == "table" and Own(window)
     if own and rowRight and margin then own.edge = rowRight - margin end
@@ -444,6 +575,9 @@ local function Heading(parts, edge)
     title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
     title:SetJustifyH("RIGHT")
     title:SetWordWrap(false)
+    -- (where Polestar had it, for leaving: its numbers follow the look)
+    own.homes = own.homes or {}
+    own.homes[title] = own.homes[title] or Points(title)
     title:ClearAllPoints()
     local width = nav:GetWidth() or 0
     local navRight = edge and nav:GetRight()
@@ -514,11 +648,18 @@ end
 local function Controls(parts, edge)
     local nav, window = type(parts) == "table" and parts.nav, type(parts) == "table" and parts.window
     if not (type(nav) == "table" and type(window) == "table" and window.GetRight) then return end
-    Own(nav).controls = true
+    local own = Own(nav)
+    own.controls = true
+    own.homes = own.homes or {}
     local list, seen, total = {}, {}, 0
     local function Add(control)
         if type(control) ~= "table" or seen[control] or not control.ClearAllPoints then return end
         seen[control] = true
+        -- (the step counter and the menu stay where they are when the layout leaves, so where Polestar had them
+        -- is kept; its buttons and Skip it chains to the menu again when it next draws)
+        if (control == nav.Steps or control == nav.Menu) and not own.homes[control] then
+            own.homes[control] = Points(control)
+        end
         if not control:IsShown() then return end
         list[#list + 1] = control
         total = total + (control:GetWidth() or 0) + (#list > 1 and CONTROL_GAP or 0)
@@ -545,7 +686,7 @@ local function Tip(parts, edge)
         if text and text.SetJustifyH and Showing(part) then
             local own = Own(part)
             own.justified = true
-            text:SetJustifyH("RIGHT")
+            RightAligned(text)
             local count = part.Count
             local counted = Showing(count) and count.GetText and (count:GetText() or "") ~= ""
             if not counted then ToEdge(text, edge, own) end
@@ -744,23 +885,6 @@ local function Here(parts, edge)
             end
         end
     end
-    -- Polestar lays this block out by itself too (see the top).
-    if not hereHooked then
-        local theme, polestar = Theme()
-        local guide = polestar and type(polestar.UI) == "table" and polestar.UI.GuideFrame
-        if theme and type(guide) == "table" and type(guide.LayoutHere) == "function" and theme.GuideParts then
-            hereHooked = true
-            local again = Guarded("While you're here", Here)
-            hooksecurefunc(guide, "LayoutHere", function()
-                local live = theme.GuideParts()
-                local window = type(live) == "table" and live.window
-                -- (only while the layout dresses that window)
-                if type(live) == "table" and live.here and changed[live.here] then
-                    again(live, window and changed[window] and changed[window].edge or nil)
-                end
-            end)
-        end
-    end
 end
 
 -- The Journey (Polestar's list of the way there, under the step: a heading with the whole time and distance and
@@ -770,32 +894,18 @@ end
 -- far left of the step being walked gone (that step is always the first). Polestar anchors a row's pieces
 -- once, when it makes the row: where they were is kept, for leaving. It writes the rows anew by itself (a leg
 -- done, a new route): the glyphs are put before the new words then.
-local function Journey(parts, edge)
-    local theme, polestar = Theme()
-    local panel = polestar and type(polestar.UI) == "table" and polestar.UI.JourneyPanel
-    if type(panel) ~= "table" or type(panel.rows) ~= "table" then return end
-    if not journeyHooked and theme and theme.GuideParts and type(panel.Refresh) == "function" then
-        journeyHooked = true
-        local again = Guarded("the journey", Journey)
-        hooksecurefunc(panel, "Refresh", function()
-            local live = theme.GuideParts()
-            local window = type(live) == "table" and live.window
-            local at = type(panel.frame) == "table" and changed[panel.frame]
-            -- (only while the layout dresses that window; and Polestar refreshes the panel every second, for its
-            -- countdown: only when what a row says, or the x in the heading, changed)
-            if not (at and at.journey and window and changed[window]) then return end
-            local now = { Showing(panel.head and panel.head.Close) and "x" or "" }
-            for _, row in ipairs(panel.rows) do
-                local words = Showing(row) and type(row.Text) == "table" and row.Text.GetText and row.Text:GetText()
-                now[#now + 1] = words or ""
-            end
-            local said = table.concat(now, " | ")
-            if said == at.said then return end
-            at.said = said
-            again(live, changed[window].edge)
-        end)
+-- Its pieces: from the window's parts, where Polestar hands them over (the part "journey", with Head, Dest, More
+-- and Rows on it; none before it is built, and none from a Polestar before 0.4.5).
+local function JourneyPieces(parts)
+    local frame = type(parts) == "table" and parts.journey
+    if type(frame) == "table" and type(frame.Rows) == "table" then
+        return frame, frame.Head, frame.Rows, frame.Dest, frame.More
     end
-    local frame, head = panel.frame, panel.head
+end
+
+local function Journey(parts, edge)
+    local frame, head, rows, dest, more = JourneyPieces(parts)
+    if not rows then return end
     if type(frame) ~= "table" or type(head) ~= "table" or not (edge and Showing(frame)) then return end
     -- (the live window's: a copy of the window, as the settings show one, has a panel of its own)
     if type(parts) ~= "table" or not frame.GetParent or frame:GetParent() ~= parts.body then return end
@@ -815,14 +925,14 @@ local function Journey(parts, edge)
         label:ClearAllPoints()
         label:SetPoint("RIGHT", whole, "LEFT", -10, 0)
     end
-    for _, key in ipairs({ "dest", "more" }) do
-        local line = panel[key]
+    for index = 1, 2 do
+        local line = index == 1 and dest or more
         if type(line) == "table" and line.SetJustifyH and line.GetNumPoints and Showing(line) then
             line:SetJustifyH("RIGHT")
             ToEdge(line, edge)
         end
     end
-    for _, row in ipairs(panel.rows) do
+    for _, row in ipairs(rows) do
         local text, time, glyph, number, sub = row.Text, row.Time, row.Icon, row.Num, row.Sub
         if Showing(row) and type(text) == "table" and text.ClearAllPoints and type(time) == "table"
             and time.GetNumPoints then
@@ -1287,27 +1397,48 @@ local GuardedQuest = Guarded("the guide's quest", function(parts)
     if first then ns.GuideQuest(first) end
 end)
 
--- Polestar's own table for the pop-up card, when it is as this was written for.
+-- Polestar's own table for the pop-up card, when it is as this was written for (only for placing the card
+-- again on leaving: Polestar has no call for that in its Skin API).
 local function Toasts()
     local theme, polestar = Theme()
     local toasts = theme and type(polestar.UI) == "table" and polestar.UI.ClassToast
-    if type(toasts) == "table" and type(toasts.Place) == "function" then return toasts, theme end
+    if type(toasts) == "table" and type(toasts.Place) == "function" then return toasts end
 end
 
--- The pop-up card as it stands, while the layout dresses the guide's window (after the window's own pass,
--- which may have moved the edge; and after Polestar placed the card, which lays it out its own way again).
+-- The live window's parts, its edge and the window, while the layout dresses that window.
+local function Live()
+    local theme = Theme()
+    local live = theme and type(theme.GuideParts) == "function" and theme.GuideParts()
+    local window = type(live) == "table" and live.window
+    local own = type(window) == "table" and changed[window]
+    if own then return live, own.edge, window end
+end
+
+-- What Polestar lays out between two layouts of the window, where it says so itself (see the top): the hooks
+-- guideJourney(journey), guideHere(here, width) and cardLayout(frame, kind, width). A copy of the window (the
+-- settings show one) is dressed in its own layout pass.
+local function JourneyWritten()
+    local live, edge = Live()
+    if live then GuardedJourney(live, edge) end
+end
+local function HereLaidOut(here)
+    local live, edge = Live()
+    if live and live.here == here then GuardedHere(live, edge) end
+end
+local function CardLaidOut(card, kind)
+    if kind ~= "headsup" then return end
+    local _, _, window = Live()
+    if window then GuardedToast(card, window) end
+end
+
+-- The pop-up card again at the live window's pass, for an edge that moved (Polestar says when it laid a card
+-- out, above: these are the cards it handed over then).
 local function DressToast(parts)
-    local toasts, theme = Toasts()
-    if not toasts then return end
-    if not toastHooked then
-        toastHooked = true
-        hooksecurefunc(toasts, "Place", function()
-            local live = type(theme.GuideParts) == "function" and theme.GuideParts()
-            local window = type(live) == "table" and live.window
-            if type(window) == "table" and changed[window] then GuardedToast(toasts.frame, window) end
-        end)
+    local _, _, window = Live()
+    if not window or type(parts) ~= "table" or parts.window ~= window then return end
+    for card in pairs(cards) do
+        if changed[card] and changed[card].toast then GuardedToast(card, window) end
     end
-    if type(parts) == "table" and type(toasts.frame) == "table" then GuardedToast(toasts.frame, parts.window) end
 end
 
 -- The edge as last found for a window.
@@ -1336,6 +1467,9 @@ local HOOKS = {
     end,
     guideRender = function(_, parts)
         GuardedHeading(parts, EdgeOf(parts))
+        -- (who to see and the line after the goals are written anew for each step)
+        if type(parts) == "table" then GuardedPerson(parts.person, nil, EdgeOf(parts)) end
+        GuardedTip(parts, EdgeOf(parts))
         GuardedAlong(parts, EdgeOf(parts))
         GuardedControls(parts, EdgeOf(parts))
     end,
@@ -1371,6 +1505,17 @@ local function Back(_, parts)
                     row.Sub:SetPoint("TOPLEFT", own.subUnder, "BOTTOMLEFT", 0, own.subDown or 0)
                 end
             end
+            local grown = own.grown
+            if grown and math.abs((row:GetHeight() or 0) - grown.to) < 0.01 then row:SetHeight(grown.from) end
+            local pick = row.psGearPick
+            if own.pick and type(pick) == "table" then
+                -- (the line and the words are anchored anew by Polestar's next pass; the chevron is set back here)
+                Justify(pick.Text, "LEFT")
+                if type(pick.Chevron) == "table" and pick.Chevron.ClearAllPoints then
+                    pick.Chevron:ClearAllPoints()
+                    pick.Chevron:SetPoint("LEFT", pick, "LEFT", 0, 0)
+                end
+            end
             if own.icon and row.Icon then row.Icon:Show() end
             if own.check and row.Check then row.Check:Show() end
             changed[row] = nil
@@ -1386,6 +1531,12 @@ local function Back(_, parts)
         end
         for _, key in ipairs({ "Where", "Why" }) do
             if person[key] and person[key].SetJustifyH then person[key]:SetJustifyH("LEFT") end
+        end
+        -- (Polestar anchors the place once, when it makes it, and why it is there on every pass)
+        local where = person.Where
+        if own.lines and person.Name and type(where) == "table" and where.ClearAllPoints then
+            where:ClearAllPoints()
+            where:SetPoint("TOPLEFT", person.Name, "BOTTOMLEFT", 0, -3)
         end
         if own.icon and person.Icon then person.Icon:Show() end
         local said = own.mark and person.Name and person.Name.GetText and person.Name:GetText()
@@ -1410,20 +1561,13 @@ local function Back(_, parts)
                 end
             end
         end
-        if nav.Title then
-            nav.Title:ClearAllPoints()
-            nav.Title:SetPoint("LEFT", nav.Steps or nav, nav.Steps and "RIGHT" or "LEFT", 6, 0)
-            nav.Title:SetJustifyH("LEFT")
+        -- (back where Polestar had them; Polestar chains its buttons and Skip to the menu again when it next draws)
+        local homes = own.homes or {}
+        for _, key in ipairs({ "Steps", "Menu", "Title" }) do
+            local piece = nav[key]
+            if type(piece) == "table" and homes[piece] then Restore(piece, homes[piece]) end
         end
-        -- (Polestar chains its buttons and Skip to the menu again when it next draws)
-        if nav.Menu then
-            nav.Menu:ClearAllPoints()
-            nav.Menu:SetPoint("RIGHT", nav, "RIGHT", -8, 0)
-        end
-        if nav.Steps then
-            nav.Steps:ClearAllPoints()
-            nav.Steps:SetPoint("LEFT", nav, "LEFT", 6, 0)
-        end
+        if nav.Title then nav.Title:SetJustifyH("LEFT") end
         changed[nav] = nil
     end
     for _, key in ipairs({ "tip", "after" }) do
@@ -1461,7 +1605,7 @@ local function Back(_, parts)
         end
         if type(card.Accept) == "table" then Justify(card.Accept.Text, "LEFT") end
         -- (the pop-up card: its close button back, and Polestar lays it out its own way again; the window is
-        -- no longer ours by now, so that placing isn't followed)
+        -- no longer ours by now, so the hook cardLayout leaves that alone)
         local mine = changed[card]
         if mine and mine.toast then
             if mine.close and type(card.Close) == "table" and card.Close.Show then card.Close:Show() end
@@ -1533,21 +1677,18 @@ local function Back(_, parts)
         end
         changed[here] = nil
     end
-    local _, polestar = Theme()
-    local panel = polestar and type(polestar.UI) == "table" and polestar.UI.JourneyPanel
-    local journey = type(panel) == "table" and panel.frame
+    local journey, head, legs, dest, more = JourneyPieces(parts)
     own = type(journey) == "table" and changed[journey]
     if own and own.journey then
-        local head = panel.head
         if type(head) == "table" then
             if own.label and head.Label then Restore(head.Label, own.label) end
             if head.Close then Home(head.Close, own.closeAt) end
             -- (the arrow: where Polestar had it by the heading's end; beside the x it was never moved)
             if head.Icon and not Showing(head.Close) then Home(head.Icon, own.arrowAt) end
         end
-        Justify(panel.dest, "LEFT")
-        Justify(panel.more, "LEFT")
-        for _, row in ipairs(type(panel.rows) == "table" and panel.rows or {}) do
+        Justify(dest, "LEFT")
+        Justify(more, "LEFT")
+        for _, row in ipairs(legs) do
             local kept = changed[row] and changed[row].journey
             if kept then
                 -- (in the order they hang on each other: the glyph on the row, the text on the glyph)
@@ -1645,6 +1786,9 @@ local function Register()
         registered, refusal = ok and true or false, not ok and tostring(message) or nil
     end
     if not laidOut and not layoutRefusal and type(theme.RegisterLayout) == "function" then
+        -- (the hooks that came later, each where this Polestar has it: see the top)
+        if Offers("guideParts.journey") then HOOKS.guideJourney, HOOKS.guideHere = JourneyWritten, HereLaidOut end
+        if Offers("surfaces.cardLayout") then HOOKS.cardLayout = CardLaidOut end
         local ok, message = theme.RegisterLayout(ID, {
             api = API,
             name = "KuroKit",
@@ -1762,8 +1906,83 @@ function M:OnEnable()
     end
 end
 
+-- /kk polestarskin parts: how the lines under the step's person and the line after the goals stand now (shown,
+-- alignment, width of the box and of the words, anchors), and the edge the layout goes by: to see why one isn't
+-- at the edge.
+local function Report()
+    local theme = Theme()
+    local parts = theme and theme.GuideParts and theme.GuideParts()
+    if type(parts) ~= "table" then return ns:Print("Polestar Skin: no guide window to look at") end
+    local function Say(label, region)
+        if type(region) ~= "table" or not region.GetNumPoints then return ns:Print("  " .. label .. ": none") end
+        local points = {}
+        for i = 1, region:GetNumPoints() do
+            local point, onto, at, x, y = region:GetPoint(i)
+            local name = type(onto) == "table" and onto.GetName and onto:GetName()
+            points[#points + 1] = ("%s>%s %s %.0f,%.0f"):format(point, at or "?", name or (onto and "frame" or "-"),
+                x or 0, y or 0)
+        end
+        ns:Print(("  %s: %s, %s, box %.0f words %.0f, right %.0f, %s"):format(label,
+            region:IsShown() and "shown" or "hidden", region.GetJustifyH and region:GetJustifyH() or "-",
+            region:GetWidth() or 0, region.GetStringWidth and region:GetStringWidth() or 0, region:GetRight() or 0,
+            table.concat(points, "; ")))
+    end
+    -- (a text's font as drawn: the file's name, its size, flags, the scale it is drawn at, and where its top
+    -- falls on the screen's pixels)
+    local function Font(label, text)
+        if type(text) ~= "table" or not text.GetFont then return ns:Print("  " .. label .. ": none") end
+        local file, size, flags = text:GetFont()
+        local scale = text.GetEffectiveScale and text:GetEffectiveScale() or 1
+        local top = text:GetTop()
+        -- (in the screen's own pixels where the game says how large one is)
+        local factor = PixelUtil and PixelUtil.GetPixelToUIUnitFactor and PixelUtil.GetPixelToUIUnitFactor()
+        if top and factor and factor > 0 then top = top / factor end
+        local shadowX, shadowY = 0, 0
+        if text.GetShadowOffset then shadowX, shadowY = text:GetShadowOffset() end
+        ns:Print(("  %s font: %s %.2f %s, scale %.3f (%.2f px), high %.2f, top at pixel %s, shadow %.1f,%.1f"):format(
+            label, tostring(file and file:match("([^\\/]+)$") or file), size or 0,
+            flags ~= "" and flags or "plain", scale, (size or 0) * scale,
+            text.GetStringHeight and text:GetStringHeight() or 0,
+            top and ("%.2f"):format(top * scale) or "?", shadowX or 0, shadowY or 0))
+    end
+    local person, after = parts.person, parts.after
+    ns:Print(("Polestar Skin: edge %.0f, layout dresses the window: %s"):format(EdgeOf(parts) or 0,
+        tostring(type(parts.window) == "table" and changed[parts.window] ~= nil)))
+    if type(person) == "table" then
+        Say("name", person.Name)
+        Say("place", person.Where)
+        Say("why", person.Why)
+    end
+    if type(person) == "table" then
+        Font("name", person.Name)
+        Font("place", person.Where)
+    end
+    -- (the first goal with a reward pick, else the first goal)
+    local goal
+    for _, row in ipairs(type(parts.rows) == "table" and parts.rows or {}) do
+        if type(row) == "table" and row.IsShown and row:IsShown() then
+            goal = goal or row
+            if Showing(row.psGearPick) then
+                goal = row
+                break
+            end
+        end
+    end
+    if goal then
+        Font("goal", goal.Text)
+        if Showing(goal.psGearPick) then Font("reward pick", goal.psGearPick.Text) end
+        if Showing(goal.Sub) then Font("line under", goal.Sub) end
+    end
+    if type(after) == "table" then
+        Say("next step", after.Text)
+        Say("its count", after.Count)
+    end
+    if problem then ns:Print("  a part of the layout failed and is left out: " .. problem) end
+end
+
 function M:OnSlash(args)
     local theme, polestar = Theme()
+    if type(args) == "string" and args:match("^%s*parts%s*$") then return Report() end
     if type(args) == "string" and args:match("^%s*place%s*$") then
         ns:Print(ns.safecall(Place) and "Polestar Skin: the guide stands in the quest tracker's place"
             or "Polestar Skin: the guide's window or the quest tracker isn't there to go by (or the window "

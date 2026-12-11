@@ -16,7 +16,7 @@ local _, ns = ...
 
 local M = ns:NewModule("QuickLoot", {
     title = "Quick Loot",
-    group = "Gameplay",
+    group = "Items",
     desc = "Loot is taken instantly and the loot window stays out of sight unless something is left in it "
         .. "(bags full, a roll). Hold Shift while looting to see the window as usual.",
 })

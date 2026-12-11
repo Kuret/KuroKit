@@ -22,7 +22,7 @@ local _, ns = ...
 
 local M = ns:NewModule("ZoneProgress", {
     title = "Zone Progress",
-    group = "Chat & Map",
+    group = "Map & Travel",
     desc = "On the Terrain Map: how many of each zone's quests you've done, beside its levels; click it for the "
         .. "zone's quests (in your log, open now, later). Needs Polestar for the quests' data.",
     defaults = {},

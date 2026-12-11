@@ -22,7 +22,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Fishing", {
     title = "Fishing",
-    group = "Gameplay",
+    group = "Items",
     desc = "Bind a key in Key Bindings > KuroKit to cast Fishing and reel in, or double right-click in the world with a "
         .. "fishing pole. While fishing, the splash is loud, music and nameplates are off, and the bobber is easy to target.",
 })

@@ -40,7 +40,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Talents", {
     title = "Talent Planner",
-    group = "Gameplay",
+    group = "Quests",
     desc = "Plan talents ahead in the talent window: click talents beyond your points and they join your plan "
         .. "(right-click removes one). The next one in the plan is ringed in blue, and named in chat when you level up. "
         .. "One plan per talent spec.",

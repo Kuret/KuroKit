@@ -82,7 +82,7 @@ local _, ns = ...
 
 local M = ns:NewModule("KillMark", {
     title = "Kill Marker",
-    group = "Gameplay",
+    group = "Combat",
     desc = "A tick on enemy health bars (target and focus frame, Arc HUD, nameplates) where your finishing spell "
         .. "starts to work; once the enemy is under it, that part of the bar lights up and pulses. Only for "
         .. "spells you know. Priest: where Shadow Word: Death kills even on its lowest roll, so it won't cost you "

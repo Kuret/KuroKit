@@ -64,7 +64,7 @@ local _, ns = ...
 
 local M = ns:NewModule("ArcHUD", {
     title = "Arc HUD",
-    group = "Interface",
+    group = "Combat",
     desc = "Curved health and power bars (you left, your target right) with portraits, names and levels, a cast "
         .. "arc below your character and swing timer arcs. The arcs line up with the player and target frames' outer "
         .. "edges (move those in Edit Mode); click them as you would those frames. Replaces the player cast bar and "

@@ -39,7 +39,10 @@
       "why": "the Skin API the skin and the layout register through",
       "has": ["Theme.API_VERSION = 2", "function Theme.RegisterSkin(id, spec)", "function Theme.RegisterLayout(id, spec)",
         "function Theme.SetLayout(id)", "function Theme.GuideParts()", "function Theme.SkinInfo(id)",
-        "function Theme.LayoutInfo(id)", "local LAYOUT_DECIDES = { guidePlace = true }"]
+        "function Theme.LayoutInfo(id)", "local LAYOUT_DECIDES = { guidePlace = true }",
+        "HOOKS.guideJourney, HOOKS.guideHere = true, true", "LAYOUT_HOOKS.guideJourney, LAYOUT_HOOKS.guideHere = true, true",
+        "HOOKS.cardLayout, LAYOUT_HOOKS.cardLayout = true, true", "\"guideParts.kind\", \"guideParts.journey\" })",
+        "for name in pairs(HOOKS) do CAPABILITIES[\"surfaces.\" .. name] = true end"]
     },
     {
       "for": "PolestarSkin (the skin's fields)", "in": "addon:Polestar", "file": "Theme/SkinCheck.lua",
@@ -53,15 +56,20 @@
       "has": ["halo = {", "veil = hex(", "personName = hex(", "tabRest = hex(", "navRest = hex("]
     },
     {
+      "for": "PolestarSkin and QuestTracker (the font outline)", "in": "addon:Polestar", "file": "Theme/Theme.lua",
+      "why": "the quest tracker and the tracker's font in the guide window are outlined as Polestar's own texts are, by its documented call",
+      "has": ["function Theme.OutlineFlags()", "return OUTLINE_FLAGS[get(\"ui.fontOutline\")] or \"\""]
+    },
+    {
       "for": "PolestarSkin (settings)", "in": "addon:Polestar", "file": "Core/Init.lua",
       "why": "the settings are read and written through these, and the guide is shown by ui.shown",
       "has": ["Polestar = ns", "function ns.Get(path)", "function ns.Set(path, value)", "ns.Get(\"ui.shown\") ~= false"]
     },
     {
       "for": "PolestarSkin (the Journey)", "in": "addon:Polestar", "file": "UI/JourneyPanel.lua",
-      "why": "the panel's pieces as the layout re-anchors them, and the function of Polestar's own that it follows",
-      "has": ["UI.JourneyPanel = JP", "JP.rows = rows", "JP.frame = F", "JP.head = head", "JP.dest = dest", "JP.more = more",
-        "function JP.Refresh(force)", "r.Text:SetPoint(\"LEFT\", r.Icon, \"RIGHT\", 9, 0)",
+      "why": "the pieces handed over on the part \"journey\" as the layout re-anchors them, and the hook after its rows",
+      "has": ["F.Head, F.Dest, F.More, F.Rows = head, dest, more, rows",
+        "if G and G.Hook and not F.psPanel then G.Hook(\"guideJourney\", F) end", "r.Text:SetPoint(\"LEFT\", r.Icon, \"RIGHT\", 9, 0)",
         "r.Time:SetPoint(\"RIGHT\", r, \"TOPRIGHT\", -PAD, -ROW_H / 2)", "r.Sub:SetPoint(\"TOPLEFT\", r.Text, \"BOTTOMLEFT\", 0, -2)",
         "head.Label:SetPoint(\"LEFT\", head, \"LEFT\", PAD, 0)", "head.Icon:SetPoint(\"RIGHT\", head.Close, \"LEFT\", -2, 0)",
         "head.Time:SetPoint(\"RIGHT\", head.Dot, \"LEFT\", -5, 0)"]
@@ -101,6 +109,184 @@
       "why": "ours step back where the bar's own crumbs reach them: their list, and the function run after each change of them",
       "has": ["function NavBar_CheckLength(self)", "self.navList[#self.navList+1] = navButton;",
         "navButton:SetWidth(navButton.text:GetStringWidth() + buttonExtraWidth);", "buttonExtraWidth = 53;"]
+    },
+    {
+      "for": "Controller (its own bar: a secure action button of ours presses a slot)", "in": "blizzard", "file": "Blizzard_FrameXML/SecureTemplates.lua",
+      "why": "a place is a click on a SecureActionButtonTemplate button of type action: no ID, so its slot is the action attribute; useOnKeyDown makes the press the click",
+      "has": ["SECURE_ACTIONS.action =", "local action = self:CalculateAction(button);", "UseAction(action, unit, button, isKeyPress);",
+        "if ( self:GetID() > 0 ) then", "local useOnKeyDown = SecureButton_GetAttribute(self, \"useOnKeyDown\");",
+        "local clickAction = (down and useOnKeyDown) or (not down and not useOnKeyDown);"]
+    },
+    {
+      "for": "Controller (windows: the game's own controller cursor)", "in": "blizzard", "file": "Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua",
+      "why": "a window opening switches the game's controller cursor on where its setting allows (GamePadCursorAutoEnable, ours on a controller without a mouse of its own); closing all windows switches it off",
+      "has": ["if ( CanAutoSetGamePadCursorControl(true) ) then", "SetGamePadCursorControl(true);",
+        "if (anyClosed and CanAutoSetGamePadCursorControl(false)) then"]
+    },
+    {
+      "for": "Controller macro pad (a secure button that binds and shows; wrapped clicks)", "in": "blizzard", "file": "Blizzard_RestrictedAddOnEnvironment/SecureHandlers.lua",
+      "why": "the pad's header runs our snippet on a click with (self, button, down), reaches its grid and marks through frame references, and wraps the twenty buttons' OnClick to close the grid before they act",
+      "has": ["SecureHandler_Self_Execute(self, \"self,button,down\", body, button, down);",
+        "self.SetFrameRef = SecureHandlerMethod_SetFrameRef;", "self.WrapScript = SecureHandlerMethod_WrapScript;"]
+    },
+    {
+      "for": "Controller macro pad (what a secure action button does, and on which half of a press)", "in": "blizzard", "file": "Blizzard_FrameXML/SecureTemplates.lua",
+      "why": "the twenty buttons act on the key going down (their attribute useOnKeyDown) and run a line of macro text for emotes and targeting",
+      "has": ["local useOnKeyDown = SecureButton_GetAttribute(self, \"useOnKeyDown\");",
+        "local text = SecureButton_GetModifiedAttribute(self, \"macrotext\", button);"]
+    },
+    {
+      "for": "Controller navigation (A clicks the marked button of an open window)", "in": "blizzard", "file": "Blizzard_FrameXML/SecureTemplates.lua",
+      "why": "A and X are bound to a secure button of the game's click kind, whose clickbutton is the marked button: the game passes the click on, with the mouse button's name, on the half of the press useOnKeyDown says",
+      "has": ["SecureButton_GetModifiedAttribute(self, \"clickbutton\", button);", "delegate:Click(button);",
+        "local clickAction = (down and useOnKeyDown) or (not down and not useOnKeyDown);"]
+    },
+    {
+      "for": "Controller navigation (what is open) and B closing a window", "in": "blizzard", "file": "Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua",
+      "why": "the open panels are asked for by their place (left, center, right, doublewide, fullscreen)",
+      "has": ["function GetUIPanel(key)", "return FramePositionDelegate:GetUIPanel(key);"]
+    },
+    {
+      "for": "Controller (A places what waits for a place)", "in": "blizzard", "file": "Blizzard_FrameXML/Bindings_Standard.xml",
+      "why": "the left mouse button's own binding, a click in the world: what A is bound to while a circle waits for a place on the ground",
+      "has": ["<Binding name=\"CAMERAORSELECTORMOVE\" runOnUp=\"true\" hidden=\"true\">", "CameraOrSelectOrMoveStart();"]
+    },
+    {
+      "for": "Controller (A places what waits for a place)", "in": "blizzard", "file": "Blizzard_GamepadSmartNavigation/SmartNavigation.lua",
+      "why": "the game's own way to know that a spell waits for a place: SpellIsTargeting, and the event that says it changed",
+      "has": ["self:RegisterEvent(\"CURRENT_SPELL_CAST_CHANGED\");", "SpellIsTargeting()"]
+    },
+    {
+      "for": "Controller (the layout's shape, and /kk controller slots)", "in": "blizzard", "file": "Blizzard_GamepadActionBars/ActionBindingUtil.lua",
+      "why": "the game's own gamepad bars: eight places a bar, the first bar's places 5-8 kept for its own jobs and given no storage; the controller's bar presses those slots (Modules/ControllerBar.lua's Slot repeats the sum for the first page, Own for the last bar of the last page), and /kk controller slots repeats it for every page",
+      "has": ["local FIRST_RESERVED_PAGE_UNIT_SLOT_INDEX = 5;",
+        "local firstGamepadStorageSlotIndex = C_GamepadUI.GetFirstGamepadActionStorageSlotIndex();",
+        "local firstSlotOfSpecifiedPage = (Constants.GamepadActionBarConstants.NUM_PAGEABLE_SLOTS_PER_GAMEPAD_ACTION_BAR_PAGE_UNIT_STANDARD_PAGE * (gamepadPageNum - 1)) + firstGamepadStorageSlotIndex;",
+        "storageSlotID = storageSlotID - Constants.GamepadActionBarConstants.NUM_RESERVED_SLOTS_PER_GAMEPAD_ACTION_BAR_PAGE_UNIT * (gamepadPageNum - 1);"]
+    },
+    {
+      "for": "Controller (the swap: the keyboard's main bar out of sight)", "in": "blizzard", "file": "Blizzard_ActionBar/Mainline/MainActionBar.xml",
+      "why": "while the controller's bar is up every action bar of the keyboard's is faded by its frame's name and its buttons (ActionButton1-12, the bottom, side and Edit Mode's extra bars') made deaf to the mouse; the main bar frame takes the mouse itself (enableMouse) and lies over the controller's bar, so it is made deaf too and given the mouse back after",
+      "has": ["<Frame name=\"MainActionBar\" inherits=\"EditModeActionBarTemplate\" enableMouse=\"true\""]
+    },
+    {
+      "for": "Controller (the swap: the keyboard's bottom bars out of sight)", "in": "blizzard", "file": "Blizzard_ActionBar/Shared/MultiActionBars.xml",
+      "has": ["<Frame name=\"MultiBarBottomLeft\" inherits=\"EditModeActionBarTemplate\"", "<Frame name=\"MultiBarBottomRight\" inherits=\"EditModeActionBarTemplate\"",
+        "<Frame name=\"MultiBarLeft\" inherits=\"EditModeActionBarTemplate\"", "<Frame name=\"MultiBarRight\" inherits=\"EditModeActionBarTemplate\"",
+        "<Frame name=\"MultiBar5\" inherits=\"EditModeActionBarTemplate\"", "<Frame name=\"MultiBar6\" inherits=\"EditModeActionBarTemplate\"",
+        "<Frame name=\"MultiBar7\" inherits=\"EditModeActionBarTemplate\""]
+    },
+    {
+      "for": "Controller (the swap: every bar's buttons by name)", "in": "blizzard", "file": "Blizzard_ActionBar/Shared/ActionButtonUtil.lua",
+      "why": "the game's own list of its action bars' button names; Modules/Controller.lua's KEY_BARS names the same eight, each with buttons 1-12",
+      "has": ["ActionButtonUtil.ActionBarButtonNames = {", "\"MultiBarLeftButton\",", "\"MultiBar5Button\",", "\"MultiBar7Button\","]
+    },
+    {
+      "for": "Controller macro wheels (the right stick read by secure code)", "in": "blizzard", "file": "Blizzard_RestrictedAddOnEnvironment/RestrictedEnvironment.lua",
+      "why": "a wheel's pick is the slice nearest the right stick's angle, read in a snippet with GetGamePadState (sticks[2]: x, y) and math",
+      "has": ["function ENV.GetGamePadState()", "return C_GamePad.GetDeviceMappedState();", "math = math,"]
+    },
+    {
+      "for": "Controller macro wheels (the stick read on every frame)", "in": "blizzard", "file": "Blizzard_RestrictedAddOnEnvironment/SecureStateDriver.lua",
+      "why": "while a wheel is up its secure code sets the state driver manager's updatetime to 0 (and back): the manager then resolves every driver each frame, and a driver whose handler cleared its state is set (and run) again on each",
+      "has": ["elseif (name == \"updatetime\") then", "STATE_DRIVER_UPDATE_THROTTLE = value;", "if (newValue ~= oldValue) then"]
+    },
+    {
+      "for": "Controller macro wheels (a direction's key: a wrapped click that may stop it)", "in": "blizzard", "file": "Blizzard_RestrictedAddOnEnvironment/SecureHandlers.lua",
+      "why": "an aim button's wrapper returns false on every edge but the last release, so that only the pick is cast",
+      "has": ["if (newbutton == false) then"]
+    },
+    {
+      "for": "Controller navigation (the D-pad scrolls a list of rows a row at its edge)", "in": "blizzard", "file": "Blizzard_SharedXML/Shared/Scroll/ScrollBox.lua",
+      "why": "a ScrollBox makes frames only for the rows in sight; at the last row shown the walk asks the row's index (FindElementDataIndex of the frame's GetElementData), scrolls to the next one at once (ScrollToElementDataIndex with AlignNearest and noInterpolation, which updates the frames there and then) and marks its frame (FindFrame)",
+      "has": ["function ScrollBoxListMixin:ScrollToElementDataIndex(dataIndex, alignment, offset, noInterpolation)", "function ScrollBoxListMixin:FindElementDataIndex(elementData)",
+        "function ScrollBoxListMixin:FindElementData(index)", "function ScrollBoxBaseMixin:FindFrame(elementData)", "AlignNearest = -1,",
+        "self:SetScrollPercentageInternal(scrollPercentage);"]
+    },
+    {
+      "for": "Controller navigation (a row's frame tells its row)", "in": "blizzard", "file": "Blizzard_SharedXML/Shared/Scroll/ScrollBoxListView.lua",
+      "has": ["frame.GetElementData = function(self)"]
+    },
+    {
+      "for": "Controller macro wheels (the camera stick caught, the walking one not)", "in": "blizzard", "file": "Blizzard_GamepadSharedUtility/InputBindingStack/InputAxisBinding.lua",
+      "why": "the game names the sticks it acts on Movement and Camera in its stick events (beside the raw Left and Right); a wheel's frame keeps what comes after Movement, which is Camera",
+      "has": ["if stick == \"Movement\" then", "elseif stick == \"Camera\" then"]
+    },
+    {
+      "for": "Controller macro wheels (the camera speeds can't be nothing)", "in": "blizzard", "file": "Blizzard_SettingsDefinitions_Shared/Gamepad.lua",
+      "why": "the game's settings take the camera's turning speeds from half speed up only: why the camera stick is caught instead (should the range ever start at 0, the simpler way would do)",
+      "has": ["Settings.VarType.Number, 1.3, { min=0.5, max=5, step=0.1 });"]
+    },
+    {
+      "for": "Controller bar (the game's gamepad bar art)", "in": "blizzard", "file": "Blizzard_GamepadActionBars/ActionBarButton.lua",
+      "why": "our bar draws its spots with the game's own atlases by these names: square for the D-pad, round for the face buttons, and an empty place's picture by the controller's labels",
+      "has": ["local SQUARE_NORMAL_FRAME_ATLAS = \"gamepad-actionbar-squareslot-border-normal\";", "local SQUARE_PUSHED_FRAME_ATLAS = \"gamepad-actionbar-squareslot-border-pressed\";", "local SQUARE_HIGHLIGHT_FRAME_ATLAS = \"gamepad-actionbar-squareslot-border-hover\";", "local CIRCLE_NORMAL_FRAME_ATLAS = \"gamepad-actionbar-circleslot-border-normal\";", "local CIRCLE_PUSHED_FRAME_ATLAS = \"gamepad-actionbar-circleslot-border-pressed\";", "local CIRCLE_HIGHLIGHT_FRAME_ATLAS = \"gamepad-actionbar-circleslot-border-hover\";", "self.cooldown:SetSwipeTexture(\"Interface\\\\CharacterFrame\\\\TempPortraitAlphaMask\");", "\"gamepad-actionbar-squareslot-generic-dpadup-normal\"", "\"gamepad-actionbar-circleslot-xbox-a-normal\"", "\"gamepad-actionbar-circleslot-ps-cross-normal\"", "Reverse = CreateAndInitFromMixin(InputDeviceActionButtonTextureSetMixin),"]
+    },
+    {
+      "for": "Controller bar (an empty place's picture)", "in": "blizzard", "file": "Blizzard_SharedXML/Shared/InputIcons/InputDeviceIconSetManager.lua",
+      "why": "the face buttons' pictures follow the controller's labels, which the game takes from its mapped state's labelStyle",
+      "has": ["local mappedDevice = C_GamePad.GetDeviceMappedState(activeDeviceID);", "return mappedDevice.labelStyle;"]
+    },
+    {
+      "for": "Controller bar (the game's gamepad bar art)", "in": "blizzard", "file": "Blizzard_GamepadActionBars/ActionBarButton.xml",
+      "why": "the masks and drop shadows of the game's gamepad slots, which our spots use",
+      "has": ["atlas=\"CircleMask\"", "atlas=\"SquareMask\"", "atlas=\"gamepad-actionbar-circleslot-dropshadow\"", "atlas=\"gamepad-actionbar-squareslot-dropshadow\""]
+    },
+    {
+      "for": "Controller bar (the jobs' icons)", "in": "blizzard", "file": "Blizzard_GamepadActionBars/MainActionBarFrame.lua",
+      "why": "jump and back (our cancel) take the icons the game's own gamepad bar gives them",
+      "has": ["SpecialActionIcon:SetAtlas(\"gamepad-ability-icon-jump\");", "SpecialActionIcon:SetAtlas(\"128-redbutton-exit\");"]
+    },
+    {
+      "for": "Controller bar (the mount's icon)", "in": "blizzard", "file": "Blizzard_Collections/Mainline/Blizzard_MountCollection.xml",
+      "why": "the mount job shows the picture of the game's Summon Random Favorite Mount spell, which our mount button does",
+      "has": ["<KeyValue key=\"spellID\" value=\"150544\" type=\"number\"/>"]
+    },
+    {
+      "for": "Controller macro wheels (the game's radial flyout look)", "in": "blizzard", "file": "Blizzard_GamepadActionBars/FlyoutRadial.lua",
+      "why": "the wheel is drawn with the round flyout's art and measures, slices from the top clockwise",
+      "has": ["backgroundAtlas = \"gamepad-flyout-circular-base\",", "backdropAtlas = \"gamepad-flyout-circular-slot-backdrop\",", "maskAtlas = \"gamepad-flyout-circular-slot-mask\",", "normalAtlas = \"gamepad-flyout-circular-slot-normal\",", "overOverlayAtlas = \"gamepad-flyout-circular-slot-over-border\",", "offsetRadius = 60,", "self.SelectionIndicator:SetRotation(RADIAN_HALF_CIRCLE - angle);", "self.SelectionArrow.Texture:SetRotation(RADIAN_QUARTER_CIRCLE - angle);"]
+    },
+    {
+      "for": "Controller macro wheels (the game's radial flyout look)", "in": "blizzard", "file": "Blizzard_GamepadActionBars/FlyoutRadial.xml",
+      "why": "the selection light and arrow of the game's flyout",
+      "has": ["atlas=\"gamepad-flyout-selection-indicator\"", "atlas=\"gamepad-largecursor\""]
+    },
+    {
+      "for": "Controller navigation (Y takes a spell out of the spellbook)", "in": "blizzard", "file": "Blizzard_PlayerSpells/SpellBook/Blizzard_SpellBookItem.lua",
+      "why": "a spellbook line's button drags by its parent's OnIconDragStart, which picks the spell up by the line's slotIndex and spellBank; Y asks C_SpellBook.PickupSpellBookItem with those two itself",
+      "has": ["function SpellBookItemMixin:OnIconDragStart()", "C_SpellBook.PickupSpellBookItem(self.slotIndex, self.spellBank);", "self:GetParent():OnIconDragStart();"]
+    },
+    {
+      "for": "Controller (the swap: not in Edit Mode)", "in": "blizzard", "file": "Blizzard_EditMode/Shared/EditModeManager.lua",
+      "has": ["EventRegistry:TriggerEvent(\"EditMode.Enter\");", "EventRegistry:TriggerEvent(\"EditMode.Exit\");"]
+    },
+    {
+      "for": "Buff Helper (the offer written into the macro KK Buff)", "in": "blizzard", "file": "Blizzard_MacroUI/Blizzard_MacroUI.lua",
+      "why": "the game's own macro window reads a macro's text with GetMacroInfo and writes it with EditMacro(index, nil, nil, text); Buff Helper keeps its offer in the macro KK Buff the same way (nil keeps the name; an icon's name for the question mark)",
+      "has": ["local name, texture, body = GetMacroInfo(actualIndex);", "EditMacro(actualIndex, nil, nil, MacroFrameText:GetText());"]
+    },
+    {
+      "for": "Controller bars (a copy leaves the action in its slot)", "in": "blizzard", "file": "Blizzard_ActionBar/Shared/ActionButton.lua",
+      "why": "the game's own way to take an action onto the cursor without removing it (its icon picker's); our copy between a slot of your bars and a gamepad bar's place uses it, and falls back to a pick-up by kind where it doesn't hold",
+      "has": ["local ignoreActionRemoval = IsAnyIconSelectorPopupFrameShown();", "PickupAction(self.action, ignoreActionRemoval);",
+        "PlaceAction(self.action);"]
+    },
+    {
+      "for": "Controller bars (the gamepad bars' places are plain action slots)", "in": "blizzard", "file": "Blizzard_GamepadActionBars/ActionBarEditFrame.lua",
+      "why": "the game's own gamepad bar editor moves actions in and out of the storage slots with the cursor calls, as our copy does",
+      "has": ["PickupAction(gamepadActionButtonStorageSlot);", "ClearCursor();"]
+    },
+    {
+      "for": "Controller (LB and RB target)", "in": "blizzard", "file": "Blizzard_GamepadTargeting/TargetLogic.lua",
+      "why": "what a tap of the shoulder buttons is in the game's gamepad interface: the nearest friend and the nearest enemy, which the layout gives LB and RB",
+      "has": ["TargetNearestFriend(false);", "TargetNearestEnemy(false);"]
+    },
+    {
+      "for": "Controller (the context button: what is in reach)", "in": "blizzard", "file": "Blizzard_GamepadActionBars/MainActionBarFrame.lua",
+      "why": "the game's own gamepad bar decides its interact button the same way: there, and in interact range",
+      "has": ["softInteractExists = UnitExists(\"softinteract\") or UnitIsGameObject(\"softinteract\"),",
+        "softInteractIsInInteractRange = UnitIsInInteractRange(\"softinteract\"),"]
     },
     {
       "for": "DungeonCard (a crumb's menu: one target, a second click closes it)", "in": "blizzard", "file": "Blizzard_Menu/DropdownButton.lua",
@@ -175,9 +361,10 @@
         "banner.Jump.Arrow:SetPoint(\"LEFT\", banner.Jump.Label, \"RIGHT\", 3, 0)",
         "banner.Later.Label:SetPoint(\"LEFT\", banner.Later, \"LEFT\", 0, 0)",
         "person.Name:SetText(name .. (mark and (\" \" .. UI.StepMarkGlyph(mark)) or \"\"))",
-        "r.psGoal = goal", "info.current, info.done, info.skipped = current and true or false, done, skipped",
+        "r.psGoal = goal", "info.current, info.done, info.skipped, info.aimed = current and true or false, done, skipped, r.psAimed",
         "local c = r.psCountCol", "right = right + r.Skip:GetWidth() + 2", "right = right + r.Share:GetWidth() + 2",
-        "right = right + 20", "right = right + math.ceil(c:GetUnboundedStringWidth()) + 8",
+        "right = right + r.Alt:GetWidth() + 4", "right = right + r.psFinder:GetWidth() + 4",
+        "right = right + math.ceil(c:GetUnboundedStringWidth()) + 8",
         "banner.Text:SetPoint(\"TOPLEFT\", banner, \"TOPLEFT\", PAD + 21, -9)", "banner.Icon:SetPoint(\"TOPLEFT\", banner, \"TOPLEFT\", PAD, -10)"]
     },
     {
@@ -185,14 +372,24 @@
       "why": "when each hook runs and what Polestar does with its answer",
       "has": ["GF.HookValue(\"guideLayout\", GF.SkinParts(), width, y)", "claimed(\"classCard\", f, width, y)",
         "claimed(\"otherTab\", OF, width, OF:GetHeight())", "nav.psFitTitle",
-        "tip.Text:SetPoint(\"TOPLEFT\", tip, \"TOPLEFT\", TEXT_X, -pad)", "GF.LayoutHere(width)"]
+        "tip.Text:SetPoint(\"TOPLEFT\", tip, \"TOPLEFT\", TEXT_X, -pad)", "GF.LayoutHere(width)",
+        "after.Text:SetWidth(width - PAD * 2 - after.Count:GetStringWidth() - 12)",
+        "f:SetHeight(max(0.01, h * (f.psK or 1)))", "f:SetPoint(\"TOPLEFT\", prev, edge .. \"LEFT\", 0, 0)",
+        "local function journeyPart(f)", "if skinParts then skinParts.journey = f end"]
     },
     {
       "for": "PolestarSkin (While you're here)", "in": "addon:Polestar", "file": "UI/GuideFrameHere.lua",
-      "why": "NOT part of the Skin API: the layout post-hooks this function and mirrors what it anchors",
-      "has": ["function GF.LayoutHere(width)", "here.Label:SetPoint(\"TOPLEFT\", hb, \"TOPLEFT\", PAD, -top)",
+      "why": "the hook guideHere runs at the end of this function; the layout mirrors what it anchors",
+      "has": ["function GF.LayoutHere(width)", "GF.Hook(\"guideHere\", here, width)", "here.Label:SetPoint(\"TOPLEFT\", hb, \"TOPLEFT\", PAD, -top)",
         "r.Dist:SetPoint(\"RIGHT\", r.Close, \"LEFT\", -4, 0)", "r.Text:SetPoint(\"TOPLEFT\", r, \"TOPLEFT\", TEXT_X, -8)",
         "r.Sub:SetPoint(\"TOPLEFT\", r.Text, \"BOTTOMLEFT\", 0, -2)", "r:SetPoint(\"TOPLEFT\", hb, \"TOPLEFT\", 0, -y)"]
+    },
+    {
+      "for": "PolestarSkin (the reward pick)", "in": "addon:Polestar", "file": "UI/GearPick.lua",
+      "why": "the line under a turn-in is hung from the line above anew on every measure; its pieces laid out again",
+      "has": ["row.psGearPick = f", "f.Text = W.Text(f, \"small\", \"textDim\")", "f.Gain = W.Text(f, \"small\", \"success\")",
+        "f.Chevron:SetPoint(\"LEFT\", f, \"LEFT\", 0, 0)", "f:SetPoint(\"TOPLEFT\", above, \"BOTTOMLEFT\", 0, -GAP)",
+        "local LINE_H = 16"]
     },
     {
       "for": "PolestarSkin (a notice's links)", "in": "addon:Polestar", "file": "UI/GuideFrameBanner.lua",
@@ -226,11 +423,11 @@
     },
     {
       "for": "PolestarSkin (the pop-up card)", "in": "addon:Polestar", "file": "UI/ClassToast.lua",
-      "why": "NOT part of the Skin API: the layout post-hooks CT.Place and lays the card's parts out again by their names",
+      "why": "the hook cardLayout lays the card's parts out again by their names; CT.Place (not public) places it on leaving",
       "has": ["UI.ClassToast = CT", "function CT.Place(animate)", "CT.frame = f", "local PAD = 14",
         "layout(f, w:GetWidth() / k)", "f.Stripe = ", "f.Ring = ", "f.Head = text(", "f.Title = text(", "f.Giver = text(",
         "f.Route = text(", "f.SpellMore = text(", "f.Badge = CreateFrame(", "f.Rule = W.Divider(f)", "f.Close = W.IconButton(",
-        "f.Open = W.Button(", "f.ShowMe = W.Button(", "f.Later = W.Button(", "f.Act = W.Button(", "f.More = W.Button(",
+        "Theme.SkinHook(\"cardLayout\", f, \"headsup\", width)", "f.Later = W.Button(", "f.Act = W.Button(", "f.More = W.Button(",
         "f.Off = W.Button(", "for _, b in ipairs({ f.More, f.Later, f.Off }) do", "local gap = prev == act and 8 or 4"]
     },
     {
@@ -244,10 +441,9 @@
       "has": ["headsup = look({ seconds = 0, place = \"above\""]
     },
     {
-      "for": "Bags (Polestar's marks)", "in": "addon:Polestar", "file": "Core/BagSlots.lua",
-      "why": "Polestar hands its painter to a global EUI_Bags table, which Bags.lua puts up when it isn't there",
-      "has": ["local B = _G.EUI_Bags", "B.RegisterItemOverlayIcon(\"Polestar\", paintEllesmere)",
-        "if not registerEllesmere() then ns.RegisterEvent(\"ADDON_LOADED\", onEllesmereLoaded) end"]
+      "for": "Bags (Polestar's marks)", "in": "addon:Polestar", "file": "Core/API.lua",
+      "why": "Polestar's own call that paints its mark on a bag window's item button",
+      "has": ["function API.PaintBagButton(button, bag, slot, link)"]
     },
     {
       "for": "Bags (item buttons)", "in": "blizzard", "file": "Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua",
@@ -317,14 +513,9 @@
         "function AuctionHouseSellFrameMixin:GetItem()"]
     },
     {
-      "for": "AuctionPrices (what a quest still asks for is kept)", "in": "addon:Polestar", "file": "Quests/BagMarks.lua",
+      "for": "AuctionPrices (what a quest still asks for is kept)", "in": "addon:Polestar", "file": "Core/API.lua",
       "why": "Polestar's word on whether a quest in the log or ahead in its guide still asks for an item",
-      "has": ["function Q.IsItemNeeded(itemID)"]
-    },
-    {
-      "for": "AuctionPrices (what a quest still asks for is kept)", "in": "addon:Polestar", "file": "Quests/QuestDB.lua",
-      "why": "where that function is reached from outside: Polestar.QuestDB",
-      "has": ["ns.QuestDB = Q"]
+      "has": ["function API.IsItemNeeded(itemID)"]
     },
     {
       "for": "AuctionPrices (the sell tab)", "in": "blizzard", "file": "Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseItemSellFrame.lua",
@@ -362,6 +553,56 @@
       "for": "TerrainMap (area names)", "in": "blizzard", "file": "Blizzard_SharedMapDataProviders/AreaLabelDataProvider.lua",
       "why": "how Blizzard names the map under the cursor and colours a zone's levels",
       "has": ["C_Map.GetMapInfoAtPosition(mapID, normalizedCursorX, normalizedCursorY)", "C_Map.GetMapLevels(positionMapInfo.mapID)"]
+    },
+    {
+      "for": "Controller menu wheel (the game's main menu radial look)", "in": "blizzard", "file": "Blizzard_Gamepad/UI/Radials/GamepadRadial.xml",
+      "why": "the menu wheel takes the game's gamepad main menu wheel: its background, highlight and title",
+      "has": ["atlas=\"gamepad-radial-menu-wheelbg\"", "atlas=\"gamepad-radial-menu-selected\"", "text=\"FRAME_LABEL_MAIN_MENU\""]
+    },
+    {
+      "for": "Controller menu wheel (the windows' icons)", "in": "blizzard", "file": "Blizzard_Gamepad/UI/Radials/GamepadRadial.lua",
+      "why": "the windows' slices take the game's own gamepad menu icons",
+      "has": ["\"gamepad-radial-icon-bags\"", "\"gamepad-radial-icon-character\"", "\"gamepad-radial-icon-collections\"", "\"gamepad-radial-icon-gamemenu\"", "\"gamepad-radial-icon-spellbook\"", "\"gamepad-radial-icon-talents\"", "\"gamepad-radial-icon-social\"", "\"gamepad-radial-icon-quests\"", "\"gamepad-radial-icon-groupfinder\""]
+    },
+    {
+      "for": "Controller menu wheel (the micro buttons clicked)", "in": "blizzard", "file": "Blizzard_MicroMenu/Camelot/MicroMenuContainerOverrides.lua",
+      "why": "a window's slice is a secure /click on its micro button, by its name",
+      "has": ["GenerateButtonGameRuleInfo(CharacterMicroButton", "GenerateButtonGameRuleInfo(ProfessionMicroButton", "GenerateButtonGameRuleInfo(SpellbookMicroButton)", "GenerateButtonGameRuleInfo(TalentMicroButton)", "GenerateButtonGameRuleInfo(QuestLogMicroButton", "GenerateButtonGameRuleInfo(GuildMicroButton", "GenerateButtonGameRuleInfo(LFDMicroButton", "GenerateButtonGameRuleInfo(CollectionsMicroButton"]
+    },
+    {
+      "for": "Controller game menu (shown by secure code)", "in": "blizzard", "file": "Blizzard_GameMenu/Shared/GameMenuFrame.lua",
+      "why": "the menu makes its buttons as it shows, so our secure button shows it (plain code would make them ours); the game's gamepad wheel calls GameMenuFrame_Show, which is ShowUIPanel and a sound",
+      "has": ["function GameMenuFrame_Show()", "self:InitButtons();", "HideUIPanel(GameMenuFrame);"]
+    },
+    {
+      "for": "Controller game menu (why not its micro button)", "in": "blizzard", "file": "Blizzard_MicroMenu/Mainline/MainMenuBarMicroButtons.lua",
+      "why": "the game menu's micro button acts only with the mouse over it, so a /click of it does nothing",
+      "has": ["function MainMenuMicroButtonMixin:OnClick(button, down)", "if ( self:IsMouseOver() ) then"]
+    },
+    {
+      "for": "Controller game menu (where it stands)", "in": "blizzard", "file": "Blizzard_UIParentPanelManager/Mainline/UIPanelWindows.lua",
+      "why": "shown without the panel manager it stands where its own anchor puts it, as with it (the manager skips its anchoring)",
+      "has": ["UIPanelWindows[\"GameMenuFrame\"] =", "centerFrameSkipAnchoring = true"]
+    },
+    {
+      "for": "Controller inspect (the target's menu, securely)", "in": "blizzard", "file": "Blizzard_FrameXML/SecureTemplates.lua",
+      "why": "inspect is a secure button of type togglemenu on the target, as the game's own gamepad inspect opens",
+      "has": ["SECURE_ACTIONS.togglemenu = function(self, unit, button, isKeyPress, down)"]
+    },
+    {
+      "for": "Controller inspect (as the game's gamepad bar)", "in": "blizzard", "file": "Blizzard_GamepadActionBars/MainActionBarFrame.lua",
+      "why": "the game's gamepad inspect opens the target's menu, and its icon is the one our inspect shows",
+      "has": ["TargetFrame_OpenMenu(TargetFrame);", "\"crosshair_inspect_32\""]
+    },
+    {
+      "for": "Controller (an open menu: B closes it, the D-pad walks it)", "in": "blizzard", "file": "Blizzard_Menu/Menu.lua",
+      "why": "B is Escape while a menu is open (Escape closes menus first), and the walk takes the open menu's lines",
+      "has": ["function MenuManagerProxyMixin:GetOpenMenu()", "function MenuManagerProxyMixin:IsAnyMenuOpen()", "function MenuManagerMixin:HandleESC()"]
+    },
+    {
+      "for": "Controller Start (a hold counted by the manager's ticks)", "in": "blizzard", "file": "Blizzard_RestrictedAddOnEnvironment/SecureStateDriver.lua",
+      "why": "Start held is counted in the state driver manager's ticks at a pace we set (no clock in secure code)",
+      "has": ["timer = STATE_DRIVER_UPDATE_THROTTLE;", "elseif (name == \"updatetime\") then", "STATE_DRIVER_UPDATE_THROTTLE = value;"]
     }
   ]
 }

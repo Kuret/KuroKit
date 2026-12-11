@@ -65,7 +65,7 @@ local _, ns = ...
 
 local M = ns:NewModule("AuctionPrices", {
     title = "Auction Prices",
-    group = "Gameplay",
+    group = "Items",
     desc = "Remembers the lowest auction price of items (a Scan prices button on the auction house, and whatever "
         .. "you browse) and shows it on item tooltips (green where auctioning clearly beats the vendor, grey "
         .. "where it doesn't), as reagent cost and profit on the professions window, and as the price filled in "
@@ -302,11 +302,13 @@ local function QuestTexts()
 end
 
 -- Whether a quest still asks for an item: Polestar's word where it is there (the quests in the log and those
--- ahead in its guide), and the log's own goals that name it.
+-- ahead in its guide; its own call for it, Polestar.API.IsItemNeeded, since Polestar 0.4.5), and the log's own
+-- goals that name it.
 local function QuestNeeds(id, name)
-    local db = _G.Polestar and _G.Polestar.QuestDB
-    if type(db) == "table" and type(db.IsItemNeeded) == "function" then
-        local ok, needed = pcall(db.IsItemNeeded, id)
+    local api = type(_G.Polestar) == "table" and _G.Polestar.API
+    local ask = type(api) == "table" and api.IsItemNeeded
+    if type(ask) == "function" then
+        local ok, needed = pcall(ask, id)
         if ok and needed then return true end
     end
     if type(name) ~= "string" or name == "" then return false end

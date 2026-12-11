@@ -44,7 +44,7 @@ local _, ns = ...
 
 local M = ns:NewModule("MapMarks", {
     title = "Map Marks",
-    group = "Chat & Map",
+    group = "Map & Travel",
     desc = "On the Terrain Map: your flight masters, the ways into dungeons and raids, and the boats and zeppelins "
         .. "with their docks, where each ship is now and when the next one comes in. Turns Polestar's own flight "
         .. "master, dungeon and dock markers off while it is on.",

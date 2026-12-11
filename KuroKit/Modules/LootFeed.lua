@@ -16,7 +16,7 @@ local _, ns = ...
 
 local M = ns:NewModule("LootFeed", {
     title = "Loot Feed",
-    group = "Gameplay",
+    group = "Items",
     desc = "Short-lived rows for items, money, reputation, currencies and skill ups you gain, where the loot window "
         .. "appears (move 'Loot Window' in Edit Mode to move it).",
 })

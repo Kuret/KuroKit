@@ -12,7 +12,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Vendor", {
     title = "Repair & Sell Greys",
-    group = "General",
+    group = "Items",
     desc = "At a merchant: repair everything (guild funds first) and sell grey items.",
     defaults = { repairMode = "guild", sellGreys = true },
     options = {

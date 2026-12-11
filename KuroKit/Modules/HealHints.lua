@@ -102,7 +102,7 @@ local _, ns = ...
 
 local M = ns:NewModule("HealHints", {
     title = "Heal Hints",
-    group = "Gameplay",
+    group = "Combat",
     desc = "Healers: beside each raid-style party frame a small grid of your heals, cures and big cooldowns. The "
         .. "heal that fits that player's health lights up, a cure while they have something it removes, a big "
         .. "cooldown only for somebody about to die; a click casts it on them without changing your target. In a "

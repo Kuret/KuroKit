@@ -25,7 +25,7 @@ local _, ns = ...
 
 local M = ns:NewModule("FrameFade", {
     title = "Frame Fading",
-    group = "Interface",
+    group = "Frames",
     desc = "Your player frame fades out of combat and comes back while you have a target, your health or mana "
         .. "isn't full, or you hover its spot. The "
         .. "Cooldown Manager, when Edit Mode shows it in combat only, also shows with a target or on hover. "
@@ -143,13 +143,16 @@ end
 ---------------------------------------------------------------------------
 -- Action bars while turning the camera
 ---------------------------------------------------------------------------
+-- (Not the bars the Controller module has out of sight while the controller's own bar is up, ns.barsOut:
+-- those stay at nothing, and take this alpha when they come back.)
 local function SetBarsAlpha(value)
     barAlpha = value
     for _, name in ipairs(BARS) do
         local bar = _G[name]
-        if bar then bar:SetAlpha(value) end
+        if bar then bar:SetAlpha(ns.barsOut and ns.barsOut[name] and 0 or value) end
     end
 end
+function ns.BarsAlpha() return barAlpha end
 
 local function BarsWanted()
     local now = GetTime()

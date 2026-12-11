@@ -8,10 +8,16 @@ import lupa
 
 src = open(sys.argv[1], encoding="utf-8").read()
 MODE = sys.argv[2] if len(sys.argv) > 2 else "individual"
+# "dual" in place of the mode: DS Forever plays the game (its add-ons loaded, the game's gamepad interface
+# on); the module stays off and Blizzard's bag frames stay where they are.
+DUAL = MODE == "dual"
+# Polestar paints by its own call for a bag window (Polestar.API.PaintBagButton, since 0.4.5); a third argument
+# "api" is still taken, and changes nothing.
+API = True
 lua = lupa.LuaRuntime(unpack_returned_tuples=True)
 
 HARNESS = r"""
-local src, MODE = ...
+local src, MODE, API = ...
 local combined = MODE == "combined"
 local combat = false
 local frames = {}
@@ -125,7 +131,8 @@ C_Item = { GetItemInfoInstant = function(id)
     for _, bag in pairs(bags) do for _, it in pairs(bag) do if it.id == id then return id, "", "", "", 1, it.class, 0 end end end
 end, GetDetailedItemLevelInfo = function() return 12 end }
 C_ActionBar = { ShouldShowKeyring = function() return true end }
-C_AddOns = { IsAddOnLoaded = function() return false end }
+local dual = MODE == "dual"
+C_AddOns = { IsAddOnLoaded = function(name) return dual and name == "WowCompanion" end }
 local bankClosed = 0
 C_Bank = { FetchPurchasedBankTabIDs = function() return { 6 } end, CloseBankFrame = function() bankClosed = bankClosed + 1 end }
 BankFrame = Region("Frame", "BankFrame")
@@ -179,6 +186,7 @@ function hooksecurefunc(name, hook)
 end
 
 local ns, kept, handlers, printed = {}, nil, {}, {}
+function ns.DualScreen() return C_AddOns.IsAddOnLoaded("WowCompanion") end
 function ns:NewModule() kept = {} return kept end
 function ns.safecall(f, ...) return f(...) end
 function ns:On(event, fn) handlers[event] = handlers[event] or {} table.insert(handlers[event], fn) end
@@ -190,12 +198,12 @@ function ns.AuctionBetter(id, name, count)
 end
 assert(EUI_Bags == nil)
 assert(load(src, "Bags"))("KuroKit", ns)
--- Polestar, loading after KuroKit, hands its painter to the table it finds.
+assert(EUI_Bags == nil, "a stand-in table for an older Polestar is still put up")
 local marked = {}
-EUI_Bags.RegisterItemOverlayIcon("Polestar", function(button, data)
-    marked[button] = data.itemLink or false
-    assert(data.bag and data.slot)
-end)
+Polestar = { API = { PaintBagButton = function(button, bag, slot, link)
+    assert(type(bag) == "number" and type(slot) == "number")
+    marked[button] = link or false
+end } }
 kept:OnEnable()
 return {
     inside = function(f, w)
@@ -224,8 +232,16 @@ return {
 }
 """
 
-env = lua.execute("return function(...) " + HARNESS + " end")(src, MODE)
+env = lua.execute("return function(...) " + HARNESS + " end")(src, MODE, API)
 g = lua.globals()
+if DUAL:
+    # DS Forever plays the game: no window of ours, Blizzard's bag frames not put away, and the reason said
+    assert g.KuroKitBags is None and g.KuroKitBank is None, "the bag window was built beside DS Forever"
+    assert g.ContainerFrameCombinedBags.parent is None, "Blizzard's bag frame was put away"
+    env.module.OnSlash(env.module)
+    assert "DS Forever" in env.printed[len(env.printed)], list(env.printed.values())
+    print("dual ok: with DS Forever playing the game the module stays off and leaves Blizzard's bag frames alone")
+    sys.exit(0)
 w, bw = g.KuroKitBags, g.KuroKitBank
 GROUPS = ("New", "Consumable", "Quest", "Weapon", "Armor", "Other", "Reagent", "Trade Goods", "Recipe", "Profession",
           "Camping", "Ammo", "Bags", "Keys", "Miscellaneous", "Junk", "Empty")
@@ -252,7 +268,7 @@ def order(fs):
     return [h.text for h in sorted(fs, key=lambda h: (-h.y, h.x))]
 
 
-print("mode:", MODE)
+print("mode:", MODE, "(Polestar's own call paints the marks)" if API else "")
 assert len(buttons(w)) == 16 + 10 + 4 + 4, len(buttons(w))
 assert all(b.parent.id in (-1, 0, 1, 5) for b in buttons(w))
 assert g.ContainerFrame1.parent is not None and g.ContainerFrame1.parent.shown is False

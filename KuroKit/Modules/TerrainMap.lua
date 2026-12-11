@@ -74,7 +74,7 @@ local _, ns = ...
 
 local M = ns:NewModule("TerrainMap", {
     title = "Terrain Map",
-    group = "Chat & Map",
+    group = "Map & Travel",
     desc = "The world map as one map of the land, in the game's minimap art: zoom with the wheel from the whole "
         .. "world down to street level and drag across zone borders. Pins and quest areas stay on top.",
 })

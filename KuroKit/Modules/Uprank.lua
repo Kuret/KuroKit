@@ -22,7 +22,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Uprank", {
     title = "Spell Uprank",
-    group = "Gameplay",
+    group = "Combat",
     desc = "When you or your pet learn a higher rank of a spell, the lower ranks on your action bars are replaced by "
         .. "it. /kk uprank replaces every lower rank on your bars right away.",
 })

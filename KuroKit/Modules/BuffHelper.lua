@@ -28,6 +28,8 @@
 -- just before each click): "/target Name", "/cast Spell", then your own
 -- target handed back. WoW Forever doesn't resolve [@unit] casting, so the
 -- macro targets by name (the full "First Surname"), as Manners does.
+-- The same text is kept in the game's macro "KK Buff" where there is one (for a handheld's
+-- bars: see WriteMacro).
 --
 -- /thank: when another player's buff from the list lands on you (or is
 -- recast), you /thank them: once per THANK_PLAYER seconds per player
@@ -38,7 +40,7 @@ local _, ns = ...
 
 local M = ns:NewModule("BuffHelper", {
     title = "Buff Helper",
-    group = "Gameplay",
+    group = "Combat",
     desc = "A small bronze block under your character offers your missing buffs, then players who buffed you, your group "
         .. "and players nearby without your buff. Click it or bind a key in Key Bindings > KuroKit. Players who buff you get a /thank.",
 })
@@ -547,9 +549,26 @@ local function Macro(o)
     return "/target " .. name .. "\n" .. cast .. "\n" .. back
 end
 
+-- The same offer as a macro of the game's, "KK Buff" (made by the Controller module for a handheld's gamepad
+-- bars, whose places hold a spell, an item or a macro and no button of ours): its text is the offer's own,
+-- written whenever the offer or your target changes, with the offered spell as its icon (a question mark while
+-- there is none). Not a /click on the block: clicked from inside a macro the block cast nothing in the game
+-- (2026-12-09), while a key bound to it did.
+local MACRO_NAME, MACRO_ICON, MACRO_MAX = "KK Buff", "INV_Misc_QuestionMark", 255
+local function WriteMacro()
+    if InCombatLockdown() or not (GetMacroIndexByName and GetMacroInfo and EditMacro) then return end
+    local index = GetMacroIndexByName(MACRO_NAME)
+    if type(index) ~= "number" or index == 0 then return end
+    local body = offer and Macro(offer) or ""
+    if offer and #body + 13 <= MACRO_MAX then body = "#showtooltip\n" .. body end
+    local _, _, now = GetMacroInfo(index)
+    if now ~= body then EditMacro(index, nil, MACRO_ICON, body) end
+end
+
 local function Arm()
     if InCombatLockdown() then return end
     button:SetAttribute("macrotext", offer and Macro(offer) or "")
+    ns.safecall(WriteMacro)
 end
 
 local function SetShown(shown)
@@ -655,6 +674,8 @@ function Offer(o)
         Place()
         Arm() -- (and again just before each click, for the target you have then)
         button.fadeIn:Restart()
+    else
+        Arm() -- (the same offer, maybe another target of yours: the macro has no "just before a press")
     end
     SetShown(true)
 end
@@ -681,6 +702,9 @@ local function BuildButton()
     button:SetSize(1, 1)
     button:SetFrameStrata("MEDIUM")
     button:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+    -- (it casts on the release, whatever the game's "cast on key down" setting: a macro's /click is a release
+    -- alone, which a button that goes by that setting lets pass; a bound key and the mouse release too)
+    button:SetAttribute("useOnKeyDown", false)
     button:SetAttribute("type", "macro")
     button:SetAttribute("macrotext", "")
     button:Hide()
@@ -733,6 +757,7 @@ local function SetEditing(on)
     if InCombatLockdown() then return ns:OutOfCombat(function() SetEditing(editing) end) end
     offer = nil
     button:SetAttribute("macrotext", "")
+    ns.safecall(WriteMacro)
     button:Hide()
     if not on then Evaluate() end
 end
@@ -818,6 +843,8 @@ function M:OnEnable()
     BuildButton()
     LoadSpells()
     BaselineFavours()
+    -- (the macro's text is the last session's until something is offered: the offer of now, or none)
+    ns:On("PLAYER_ENTERING_WORLD", function() ns:OutOfCombat(function() ns.safecall(WriteMacro) end) end)
 
     if PlayerCastingBarFrame then
         hooksecurefunc(PlayerCastingBarFrame, "SetPoint", function()
@@ -853,6 +880,7 @@ function M:OnEnable()
         if offer then
             offer = nil
             button:SetAttribute("macrotext", "")
+            ns.safecall(WriteMacro)
             SetShown(false)
         end
     end)

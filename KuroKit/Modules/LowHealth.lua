@@ -15,7 +15,7 @@ local _, ns = ...
 
 local M = ns:NewModule("LowHealth", {
     title = "Low Health Warning",
-    group = "Interface",
+    group = "Combat",
     desc = "The screen edges glow red as your health drops, from 50% to full strength at 20%, with a slow pulse. "
         .. "Replaces Blizzard's low health flash.",
 })

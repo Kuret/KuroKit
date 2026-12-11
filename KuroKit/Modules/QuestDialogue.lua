@@ -105,7 +105,7 @@ local _, ns = ...
 
 local M = ns:NewModule("QuestDialogue", {
     title = "Quest Dialogue",
-    group = "Interface",
+    group = "Quests",
     desc = "Quests and gossip as a scene instead of a window: what is said in large type at the bottom of the "
         .. "screen, a passage at a time, with the objectives, rewards and answers floating at the right. Space "
         .. "accepts, continues or completes at once (on a list: the first quest to hand in, else the first on "
@@ -183,7 +183,7 @@ local SCROLLS = { detail = "QuestDetailScrollFrame", progress = "QuestProgressSc
 local MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
     LMETA = true, RMETA = true }
 
-local standby = false     -- DialogueUI is loaded: nothing of ours runs
+local standby = false     -- DialogueUI is loaded, or DS Forever plays the game: nothing of ours runs (who)
 local keys                -- the frame that takes the key presses
 local pageAt = 0          -- when the page last changed or was answered
 local questTag, gossipTag -- the key caps
@@ -1424,7 +1424,13 @@ function D.Hidden() return hidden end
 
 function M:OnEnable()
     if C_AddOns.IsAddOnLoaded("DialogueUI") then
-        standby = true
+        standby = "DialogueUI"
+        return
+    end
+    -- (DS Forever shows what an NPC says on its second screen and goes by the game's quest windows being shown,
+    -- where they stand, to know one is open and who gets the buttons)
+    if ns.DualScreen and ns.DualScreen() then
+        standby = "DS Forever"
         return
     end
     if not (QuestFrame and GossipFrame and ItemTextFrame) then return end
@@ -1469,15 +1475,37 @@ function M:OnEnable()
     keys:SetSize(1, 1)
     keys:SetPoint("TOPLEFT")
     keys:Hide()
+    -- A controller's buttons come as presses of their own kind (OnGamePadButtonDown, for a frame that asks
+    -- for them), not as keys: taken the same way, by the same names (PAD1, PADDUP ...). Should the game tell
+    -- one press both ways, it is acted on once. A button's letting go goes where its press went: a press
+    -- the game had whose letting go was kept here would leave the game thinking the button still held.
     ns:OutOfCombat(function()
         keys:SetPropagateKeyboardInput(true)
         keys:EnableKeyboard(true)
+        if keys.EnableGamePadButton then keys:EnableGamePadButton(true) end
     end)
-    keys:SetScript("OnKeyDown", function(self, key)
+    local took, lastKey, lastAt, lastUsed = {}, nil, nil, false
+    local function Press(self, key)
         if InCombatLockdown() then return end -- (propagation was left on when combat began)
-        local ok, used = false, false
-        if type(key) == "string" and not Secret(key) then ok, used = ns.safecall(OnKey, key) end
-        self:SetPropagateKeyboardInput(not (ok and used))
+        local used = false
+        if type(key) == "string" and not Secret(key) then
+            if key == lastKey and GetTime() == lastAt then
+                used = lastUsed
+            else
+                local ok, did = ns.safecall(OnKey, key)
+                used = ok and did and true or false
+            end
+            lastKey, lastAt, lastUsed = key, GetTime(), used
+            took[key] = used or nil
+        end
+        self:SetPropagateKeyboardInput(not used)
+    end
+    keys:SetScript("OnKeyDown", Press)
+    keys:SetScript("OnGamePadButtonDown", Press)
+    keys:SetScript("OnGamePadButtonUp", function(self, key)
+        if InCombatLockdown() or type(key) ~= "string" or Secret(key) then return end
+        self:SetPropagateKeyboardInput(not took[key])
+        took[key] = nil
     end)
 
     -- The quest window's pages.
@@ -1616,7 +1644,9 @@ end
 
 function M:OnSlash()
     if standby then
-        ns:Print("Quest Dialogue: standing by, DialogueUI is enabled (it switches the game's quest windows off).")
+        ns:Print(standby == "DS Forever"
+            and "Quest Dialogue: standing by, DS Forever shows what an NPC says on its second screen."
+            or "Quest Dialogue: standing by, DialogueUI is enabled (it switches the game's quest windows off).")
         return
     end
     local page = Page()

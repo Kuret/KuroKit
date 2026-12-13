@@ -41,6 +41,8 @@
 --     makes it refuse the whole layout):
 --       guideHere    after it laid "While you're here" out: mirrored again
 --       guideJourney after it wrote the Journey's rows: mirrored again
+--                    (and looked at once a second: Polestar now and then
+--                    lays it out by a way neither hook follows)
 --       cardLayout   after it laid the pop-up card out: laid out again as
 --                    a section, its title the heading, its lines and
 --                    buttons right-aligned to the edge
@@ -903,12 +905,120 @@ local function JourneyPieces(parts)
     end
 end
 
+-- DIAGNOSTIC (temporary, local only: comes out once the cause is known). Now and then the Journey is found
+-- back at Polestar's own layout ("To ..." and the rows left-aligned, the heading still dressed) and the cause
+-- isn't known. Kept: the last things that happened to the Journey (the hooks, the dressing and where it
+-- stopped, its errors, leaving, and every write to "To ..." or a row's words that wasn't the dressing, with
+-- who wrote it), and when the watch below finds it astray, how it stood then. In M.db.journeyLog (the last
+-- three times), shown by /kk polestarskin journey.
+local trail = {}
+local dressing = false      -- (the layout itself moving the Journey's pieces)
+local via = "?"             -- (what asked for the dressing: guideLayout, guideJourney, the watch)
+local watched = setmetatable({}, { __mode = "k" })
+local function Note(what)
+    trail[#trail + 1] = ("%.1f %s"):format(GetTime and GetTime() or 0, what)
+    if #trail > 80 then table.remove(trail, 1) end
+end
+-- Who called: the first lines of the stack outside this file, shortened to the addon's folder.
+local function Caller()
+    if not debugstack then return "?" end
+    local out = {}
+    for line in (debugstack(3, 6, 0) or ""):gmatch("[^\n]+") do
+        if not line:find("PolestarSkin", 1, true) then
+            out[#out + 1] = (line:gsub("^.-AddOns[/\\]", ""):gsub("^%s+", ""))
+            if #out == 3 then break end
+        end
+    end
+    return table.concat(out, " < ")
+end
+-- What a region is to the Journey, for the notes.
+local function Named(region, parts)
+    if region == nil then return "nil" end
+    local frame, head, rows, dest = JourneyPieces(parts)
+    if region == frame then return "journey" end
+    if region == dest then return "dest" end
+    if type(frame) == "table" and region == frame.List then return "list" end
+    if type(head) == "table" then
+        for key, piece in pairs(head) do if piece == region then return "head." .. tostring(key) end end
+    end
+    for i, row in ipairs(rows or {}) do
+        if region == row then return "row" .. i end
+        for _, key in ipairs({ "Text", "Time", "Icon", "Num", "Sub" }) do
+            if region == row[key] then return "row" .. i .. "." .. key end
+        end
+    end
+    return tostring(region)
+end
+local function Where(region, parts)
+    if not (type(region) == "table" and region.GetNumPoints) then return "?" end
+    local out = {}
+    for i = 1, region:GetNumPoints() do
+        local point, rel, relPoint, x, y = region:GetPoint(i)
+        out[#out + 1] = ("%s>%s.%s(%d,%d)"):format(tostring(point), Named(rel, parts), tostring(relPoint),
+            math.floor((x or 0) + 0.5), math.floor((y or 0) + 0.5))
+    end
+    local right = region.GetRight and region:GetRight()
+    return table.concat(out, " ") .. (right and (" right " .. math.floor(right + 0.5)) or " right nil")
+        .. (region.GetJustifyH and (" " .. tostring(region:GetJustifyH())) or "")
+        .. (region.IsShown and (region:IsShown() and "" or " hidden") or "")
+end
+-- Writes to "To ..." and a row's words that weren't the dressing, with who wrote them.
+local function Follow(region, label)
+    if watched[region] or not hooksecurefunc or type(region) ~= "table" then return end
+    watched[region] = true
+    hooksecurefunc(region, "SetJustifyH", function(_, how)
+        if not dressing then Note(label .. " justify " .. tostring(how) .. " by " .. Caller()) end
+    end)
+    hooksecurefunc(region, "SetPoint", function(_, point)
+        if not dressing then Note(label .. " SetPoint " .. tostring(point) .. " by " .. Caller()) end
+    end)
+end
+local function Snapshot(parts, edge)
+    local frame, head, rows, dest = JourneyPieces(parts)
+    local lines = { "edge " .. tostring(edge and math.floor(edge + 0.5)) .. ", journey " .. tostring(frame)
+        .. (type(frame) == "table" and frame.GetParent and (frame:GetParent() == parts.body and "" or " NOT on body")
+        or "") .. (type(frame) == "table" and frame.IsVisible and (frame:IsVisible() and "" or " not visible") or "") }
+    if type(head) == "table" then lines[#lines + 1] = "head.Label " .. Where(head.Label, parts) end
+    lines[#lines + 1] = "dest " .. Where(dest, parts)
+    for i, row in ipairs(rows or {}) do
+        if Showing(row) then
+            lines[#lines + 1] = ("row%d %s dressed %s text %s | time %s"):format(i, tostring(row.Text),
+                tostring(changed[row] and changed[row].journey and true or false), Where(row.Text, parts),
+                Where(row.Time, parts))
+        end
+    end
+    return lines
+end
+local lastIncident
+local function Incident(parts, edge)
+    local now = GetTime and GetTime() or 0
+    if lastIncident and now - lastIncident < 10 then return end
+    lastIncident = now
+    Note("ASTRAY: found by the watch")
+    local copy = {}
+    for i, line in ipairs(trail) do copy[i] = line end
+    M.db.journeyLog = M.db.journeyLog or {}
+    table.insert(M.db.journeyLog, 1, { when = date and date("%Y-%m-%d %H:%M:%S") or "?",
+        polestar = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("Polestar", "Version"),
+        state = Snapshot(parts, edge), trail = copy })
+    while #M.db.journeyLog > 3 do table.remove(M.db.journeyLog) end
+    ns:Print("Polestar Skin: the Journey was found left-aligned again and put right; what happened is kept "
+        .. "(/kk polestarskin journey)")
+end
+-- (end of the diagnostic's helpers)
+
 local function Journey(parts, edge)
     local frame, head, rows, dest, more = JourneyPieces(parts)
-    if not rows then return end
-    if type(frame) ~= "table" or type(head) ~= "table" or not (edge and Showing(frame)) then return end
+    if not rows then return "no rows" end
+    if type(frame) ~= "table" or type(head) ~= "table" or not (edge and Showing(frame)) then
+        return "skipped (edge " .. tostring(edge) .. ", shown " .. tostring(Showing(frame)) .. ")"
+    end
     -- (the live window's: a copy of the window, as the settings show one, has a panel of its own)
-    if type(parts) ~= "table" or not frame.GetParent or frame:GetParent() ~= parts.body then return end
+    if type(parts) ~= "table" or not frame.GetParent or frame:GetParent() ~= parts.body then
+        return "skipped (not on the live window's body)"
+    end
+    Follow(dest, "dest")
+    for i, row in ipairs(rows) do Follow(row.Text, "row" .. i .. ".Text") end
     local own = Own(frame)
     own.journey = true
     own.closeAt, own.arrowAt = own.closeAt or {}, own.arrowAt or {}
@@ -1372,7 +1482,16 @@ local GuardedHeading, GuardedRows = Guarded("the heading", Heading), Guarded("th
 local GuardedTip, GuardedExtras = Guarded("the tip", Tip), Guarded("the lines round the goals", Extras)
 local GuardedControls, GuardedNotice = Guarded("the controls", Controls), Guarded("a notice", Notice)
 local GuardedHere = Guarded("While you're here", Here)
-local GuardedJourney = Guarded("the journey", Journey)
+local GuardedJourney = Guarded("the journey", function(parts, edge)
+    dressing = true
+    local ok, result = pcall(Journey, parts, edge)
+    dressing = false
+    if not ok then
+        Note(via .. ": ERROR " .. tostring(result))
+        error(result, 0)
+    end
+    Note(via .. ": " .. (result or "dressed"))
+end)
 local GuardedAlong = Guarded("Along the way", Along)
 local GuardedOther, GuardedClass = Guarded("the other guide's card", OtherTab), Guarded("the class card", ClassCard)
 local GuardedToast = Guarded("the pop-up card", Toast)
@@ -1419,8 +1538,42 @@ end
 -- settings show one) is dressed in its own layout pass.
 local function JourneyWritten()
     local live, edge = Live()
+    via = "guideJourney"
+    if not live then Note("guideJourney: no live window") end
     if live then GuardedJourney(live, edge) end
 end
+-- The Journey looked at once a second while the live window shows: "To ..." or a row found left-aligned again
+-- (or away from the edge) is dressed again. Now and then Polestar lays it out by a way neither guideJourney nor
+-- guideLayout follows (the way isn't known: seen in game, the heading still dressed, the rest as Polestar has it).
+local function Away(region, edge)
+    local right = Showing(region) and region.GetRight and region:GetRight()
+    return right and math.abs(edge - right) >= 0.5 or false
+end
+local function Astray(text, edge)
+    return Showing(text) and text.GetJustifyH and (text:GetJustifyH() ~= "RIGHT" or Away(text, edge)) or false
+end
+local GuardedJourneyWatch = Guarded("the journey's watch", function()
+    local live, edge, window = Live()
+    if not (live and edge and Showing(window)) or (window.IsVisible and not window:IsVisible()) then return end
+    local frame, _, rows, dest = JourneyPieces(live)
+    if not (rows and Showing(frame)) then return end
+    local astray = Astray(dest, edge)
+    for _, row in ipairs(rows) do
+        if astray then break end
+        if Showing(row) and type(row.Text) == "table" then
+            local on = row.Text.GetPoint and select(2, row.Text:GetPoint(1))
+            astray = not (changed[row] and changed[row].journey) or row.Text.GetJustifyH
+                and row.Text:GetJustifyH() ~= "RIGHT" or Away(row.Time, edge) or on ~= row.Time
+        end
+    end
+    if astray then
+        Incident(live, edge)
+        via = "watch"
+        GuardedJourney(live, edge)
+    end
+end)
+local journeyWatch
+
 local function HereLaidOut(here)
     local live, edge = Live()
     if live and live.here == here then GuardedHere(live, edge) end
@@ -1451,6 +1604,7 @@ local HOOKS = {
     guideRow = function(row, goal, info) GuardedRow(row, goal, info) end,
     guidePerson = function(person, width) GuardedPerson(person, width) end,
     guideLayout = function(parts)
+        via = "guideLayout"
         local edge = GuardedRows(parts) or EdgeOf(parts)
         GuardedHeading(parts, edge)
         if type(parts) == "table" then GuardedPerson(parts.person, nil, edge) end
@@ -1490,6 +1644,7 @@ local HOOKS = {
 -- The layout leaves a window: what it changed there, back as Polestar had it (Polestar then draws it again).
 local function Back(_, parts)
     if type(parts) ~= "table" then return end
+    Note("leave (Back)")
     for _, row in ipairs(parts.rows or {}) do
         local own = changed[row]
         if own and own.row then
@@ -1787,7 +1942,12 @@ local function Register()
     end
     if not laidOut and not layoutRefusal and type(theme.RegisterLayout) == "function" then
         -- (the hooks that came later, each where this Polestar has it: see the top)
-        if Offers("guideParts.journey") then HOOKS.guideJourney, HOOKS.guideHere = JourneyWritten, HereLaidOut end
+        if Offers("guideParts.journey") then
+            HOOKS.guideJourney, HOOKS.guideHere = JourneyWritten, HereLaidOut
+            if not journeyWatch and C_Timer and C_Timer.NewTicker then
+                journeyWatch = C_Timer.NewTicker(1, GuardedJourneyWatch)
+            end
+        end
         if Offers("surfaces.cardLayout") then HOOKS.cardLayout = CardLaidOut end
         local ok, message = theme.RegisterLayout(ID, {
             api = API,
@@ -1983,6 +2143,17 @@ end
 function M:OnSlash(args)
     local theme, polestar = Theme()
     if type(args) == "string" and args:match("^%s*parts%s*$") then return Report() end
+    if type(args) == "string" and args:match("^%s*journey%s*$") then
+        local log = M.db.journeyLog
+        if not (log and log[1]) then return ns:Print("Polestar Skin: the Journey wasn't found astray yet") end
+        for n, incident in ipairs(log) do
+            ns:Print(("Journey astray #%d at %s (Polestar %s):"):format(n, incident.when, tostring(incident.polestar)))
+            for _, line in ipairs(incident.state) do print("  " .. line) end
+            print("  what happened before, oldest first:")
+            for _, line in ipairs(incident.trail) do print("    " .. line) end
+        end
+        return
+    end
     if type(args) == "string" and args:match("^%s*place%s*$") then
         ns:Print(ns.safecall(Place) and "Polestar Skin: the guide stands in the quest tracker's place"
             or "Polestar Skin: the guide's window or the quest tracker isn't there to go by (or the window "

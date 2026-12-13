@@ -603,6 +603,11 @@
       "for": "Controller Start (a hold counted by the manager's ticks)", "in": "blizzard", "file": "Blizzard_RestrictedAddOnEnvironment/SecureStateDriver.lua",
       "why": "Start held is counted in the state driver manager's ticks at a pace we set (no clock in secure code)",
       "has": ["timer = STATE_DRIVER_UPDATE_THROTTLE;", "elseif (name == \"updatetime\") then", "STATE_DRIVER_UPDATE_THROTTLE = value;"]
+    },
+    {
+      "for": "Tricks (fall damage: a hit on you just after a landing; your health is secret)", "in": "blizzard", "file": "Blizzard_FrameXML/Mainline/CombatFeedback.lua",
+      "why": "UNIT_COMBAT's second value says the kind of hit, readable while the amount is secret; WOUND is damage taken (the portrait's numbers)",
+      "has": ["function CombatFeedback_OnCombatEvent(self, event, flags, amount, type)", "elseif ( event == \"WOUND\" ) then"]
     }
   ]
 }

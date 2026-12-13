@@ -64,6 +64,7 @@ local function Region(width, right)
     function f:Show() self.shown = true end
     function f:Hide() self.shown = false end
     function f:IsShown() return self.shown end
+    function f:IsVisible() return self.shown end -- (its parents aren't followed)
     function f:SetAlpha(a) self.alpha = a end
     function f:SetSize(w) self.width = w end
     function f:GetEffectiveScale() return 1 end
@@ -127,7 +128,8 @@ function ns:On() end
 function ns:IsModuleEnabled() return true end
 function ns.safecall(f, ...) return f(...) end
 local soon = {}
-C_Timer = { After = function(_, fn) soon[#soon + 1] = fn end }
+C_Timer = { After = function(_, fn) soon[#soon + 1] = fn end,
+    NewTicker = function(_, fn) ticker = fn return {} end }
 local trackerHidden
 function ns.TrackerCorner() return 1500, 900 end
 local guideQuests = {}
@@ -743,8 +745,30 @@ jhead.Icon.SetPoint(jhead.Icon, "RIGHT", jhead, "RIGHT", -14, 0)
 jhead.Icon.right = 296
 hooks.guideLayout(parts, 310, 120)
 assert points(jhead.Icon) == [("RIGHT", "RIGHT", -18, 0)]
+# (Polestar laying it out by a way no hook follows: "To ..." and the row back as it has them; the watch, once a
+# second, dresses them again, and leaves them be once they are right)
+jdest.ClearAllPoints(jdest)
+jdest.SetPoint(jdest, "LEFT", jf, "TOPLEFT", 39, -9)
+jdest.SetJustifyH(jdest, "LEFT")
+jdest.right = 299
+jrow.Text.SetJustifyH(jrow.Text, "LEFT")
+watch = g.ticker
+assert watch, "no watch on the Journey"
+watch()
+assert jdest.justify == "RIGHT" and points(jdest) == [("LEFT", "TOPLEFT", 39 - 7, -9)], points(jdest)
+assert jrow.Text.justify == "RIGHT"
+# (the temporary diagnostic says once that it kept what happened)
+assert said() == ["Polestar Skin: the Journey was found left-aligned again and put right; what happened is kept "
+                  "(/kk polestarskin journey)"], said()
+for key in list(env.printed.keys()):
+    env.printed[key] = None
+jdest.right = 292
+jrow.Icon.ClearAllPoints(jrow.Icon)
+watch()
+assert points(jrow.Icon) == [], "the watch dressed a Journey that was right"
+jrow.Icon.SetPoint(jrow.Icon, "RIGHT", jrow.Text, "RIGHT", -(96 + 7), 0)
 print("6b ok: the Journey: its heading's name before the time and the arrow at the edge, a row's time at the edge "
-      "with its text, glyph and number before it")
+      "with its text, glyph and number before it; laid out again by a way no hook follows, dressed again")
 
 # The layout leaves: as Polestar had it.
 layout.onLeave("kurokit", parts, True)

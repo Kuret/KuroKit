@@ -2,14 +2,14 @@
   "addons": {
     "Auctionator": "359",
     "Baganator": "872",
-    "OpenMap": "v0.8.17",
-    "Polestar": "0.4.5",
-    "Polestar_QuestDB": "0.4.5",
-    "Polestar_Skins": "0.4.5",
-    "Questie": "12.19.0",
+    "OpenMap": "v0.8.18",
+    "Polestar": "0.4.5.2",
+    "Polestar_QuestDB": "0.4.5.2",
+    "Polestar_Skins": "0.4.5.2",
+    "Questie": "12.19.1",
     "Spoken": "3.13.2",
     "Spoken_Quests": "3.13.2",
-    "TalentsForeverBook": "0.38.37.20261209"
+    "TalentsForeverBook": "0.38.38.20261211"
   },
   "build": "1.60.1.71346",
   "export_build": "1.60.1.71139",

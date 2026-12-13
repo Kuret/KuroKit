@@ -2,6 +2,9 @@ tools/.venv/
 __pycache__/
 dist/
 
+# First Person Hands' pictures: a separate addon shipped as its own release zip (tools/pack_firstperson.py)
+KuroKit_FirstPerson/
+
 # Local working notes (inventory of other addons, includes personal setup details)
 docs/
 

@@ -27,7 +27,7 @@ local ADDON, ns = ...
 local GROUPS = { "General", "Frames", "Combat", "Quests", "Map & Travel", "Items", "Controller", "Developer" }
 -- The order of the modules within a tab; one not named here comes after these, in load order.
 local ORDER = {
-    General = { "Graphics", "AudioDevice", "Errors", "Windows", "MenuTray", "StatusBars", "Chat" },
+    General = { "Graphics", "AudioDevice", "Errors", "Windows", "MenuTray", "StatusBars", "Chat", "Tricks", "FirstPerson" },
     Frames = { "UnitFrames", "UnitFrameSkin", "FrameFade", "CastBars", "ActionBars", "Auras", "RaidFrames" },
     Combat = { "ArcHUD", "Nameplates", "KillMark", "LowHealth", "HealHints", "BuffHelper", "Uprank" },
     Quests = { "QuestTracker", "PolestarSkin", "QuestDialogue", "QuestReward", "Trainer", "Talents" },

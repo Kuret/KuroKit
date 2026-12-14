@@ -47,7 +47,7 @@ local SECTION_GAP = 20
 ns.credits = {
     { "Polestar", "github.com/fitzforge/polestar",
         "The leveling guide addon. Its dungeons, bosses, loot and quests are behind the Dungeon Card, Zone"
-        .. " Progress, the guide waypoint and the quest marks on nameplates, bags and auctions. KuroKit calls"
+        .. " Progress and the quest marks on nameplates, bags and auctions. KuroKit calls"
         .. " Polestar's public API and ships none of its code: install Polestar itself to get these." },
     { "Santiago Reyes", "sreyesmaps.com",
         "The maps of Forever's own dungeons, from his Atlas de Azeroth: Forever, used whole with his permission"

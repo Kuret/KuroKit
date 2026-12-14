@@ -86,6 +86,9 @@ local function SetSparkle(value)
     ns:OutOfCombat(Sparkle)
 end
 
+-- Polestar's "Show the way with the game's marker" raises the same alpha while it is on, and puts it to 0 when it
+-- goes off: with ours on, it is raised again (the marker also shows quests focused without Polestar).
+local waypointHooked
 local function Waypoint()
     if not (M and M.db) then return end
     local on = M.db.waypoint ~= false
@@ -94,13 +97,16 @@ local function Waypoint()
     local none = Enum.NavigationState and Enum.NavigationState.Invalid
     if type(frame) == "table" and type(frame.SetTargetAlphaForState) == "function" and none then
         frame:SetTargetAlphaForState(none, on and 1 or 0)
+        if not waypointHooked then
+            waypointHooked = true
+            hooksecurefunc(frame, "SetTargetAlphaForState", function(self, state, alpha)
+                if state == none and alpha == 0 and M.db.waypoint ~= false then self:SetTargetAlphaForState(none, 1) end
+            end)
+        end
     end
 end
 
 local function GetWaypoint() return M.db.waypoint ~= false end
-
--- For the quest tracker: whether the waypoint in the world is drawn (so it can show the guide's way).
-function ns.WaypointShown() return not (M and M.db) or M.db.waypoint ~= false end
 
 local function SetWaypoint(value)
     M.db.waypoint = value and true or false

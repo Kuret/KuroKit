@@ -19,6 +19,10 @@ function InCombatLockdown() return false end
 Enum = { NavigationState = { Invalid = 0, Occluded = 1, InRange = 2, Disabled = 3 } }
 local alphas = { [0] = 0, [1] = 0.6, [2] = 1, [3] = 0 }
 SuperTrackedFrame = { SetTargetAlphaForState = function(_, state, alpha) alphas[state] = alpha end }
+function hooksecurefunc(t, key, after)
+    local before = t[key]
+    t[key] = function(...) before(...) after(...) end
+end
 local sets, timers, events, queued, combat = 0, {}, {}, {}, false
 function GetCVar(name) if temp[name] ~= nil then return temp[name] end return cvars[name] end
 function GetCVarBool(name) return cvars[name] == "1" end
@@ -32,6 +36,7 @@ assert(load(src, "Graphics"))("KuroKit", ns)
 return {
     cvars = cvars, module = module, alphas = alphas,
     sets = function() return sets end,
+    markerOff = function() SuperTrackedFrame:SetTargetAlphaForState(0, 0) end,
     later = function() local due = timers timers = {} for _, fn in ipairs(due) do fn() end end,
     fire = function(event) events[event](event, "someSetting", "1") end,
     combat = function(on) combat = on if not on then local q = queued queued = {} for _, fn in ipairs(q) do fn() end end end,
@@ -97,7 +102,15 @@ waypoint.set(True)
 assert env.alphas[0] == 1
 names = [o.name for o in module.options.values()]
 assert names.index("World") < names.index("Waypoint in the world") < names.index("Loot sparkles"), names
-print("5 ok: the waypoint in the world: the marker's \"none\" state drawn in full while the option is on")
+# (Polestar's "Show the way with the game's marker" going off puts the alpha to 0: ours raises it again, while on)
+env.markerOff()
+assert env.alphas[0] == 1, env.alphas[0]
+waypoint.set(False)
+env.markerOff()
+assert env.alphas[0] == 0
+waypoint.set(True)
+print("5 ok: the waypoint in the world: the marker's \"none\" state drawn in full while the option is on, "
+      "also after Polestar's own marker setting goes off")
 
 # Interact with what's in front of you: the game's soft targeting lent for the session (temporary settings, never
 # the saved ones), given back in a fight and in an instance and while the fishing mode holds it, and when off.

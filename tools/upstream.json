@@ -86,12 +86,6 @@
       "has": ["r.Text:SetPoint(\"TOPLEFT\", r, \"TOPLEFT\", TEXT_X - 2 + 13 + 9, -inset)", "function layoutAlong(width)"]
     },
     {
-      "for": "QuestTracker (the waypoint follows the guide's step)", "in": "addon:Polestar", "file": "Nav/Journey.lua",
-      "why": "Polestar's public navigation API: its target (with the quest and the leg's end) and its followers, one of which sets the game's pin",
-      "has": ["API.minor = 1", "function API.Target()", "function API.Follow(owner, fn, opts)", "function API.Unfollow(owner)",
-        "next = stopAhead(t),", "quest = quest and quest > 0 and quest or nil,"]
-    },
-    {
       "for": "Windows (the world map's size, by its corner)", "in": "blizzard", "file": "Blizzard_WorldMap/Blizzard_WorldMap.lua",
       "why": "the map part's size Blizzard sets (and the hooks after which ours goes back on), and its own refit",
       "has": ["function WorldMapMixin:Minimize()", "self:SetSize(self.minimizedWidth, self.minimizedHeight);",
@@ -343,9 +337,9 @@
         "return \"profession\", text", "return \"level\", levelText(q.minLevel)", "return \"done\", L[\"Already done\"]"]
     },
     {
-      "for": "QuestTracker (Polestar's arrow steps aside)", "in": "addon:Polestar", "file": "Nav/Arrow.lua",
-      "why": "the arrow hides while a follower shows the way and Polestar's own setting for it is on",
-      "has": ["and not (ns.Get(\"nav.arrowToFollower\") and Nav.FollowerShows and Nav.FollowerShows())"]
+      "for": "QuestTracker (the guide's waypoint is Polestar's own; the README names its setting)", "in": "addon:Polestar_Options", "file": "UI/Options.lua",
+      "why": "KuroKit sets no pin for the guide any more: Polestar's \"Show the way with the game's marker\" does, and the README tells where to turn it on",
+      "has": ["key = \"nav.gameMarker\", label = L[\"Show the way with the game's marker\"]"]
     },
     {
       "for": "PolestarSkin (the guide window's parts)", "in": "addon:Polestar", "file": "UI/GuideFrame.lua",
@@ -354,14 +348,14 @@
         "xp.Icon:SetPoint(\"LEFT\", xp, \"LEFT\", PAD, -1)", "xp.Text:SetPoint(\"LEFT\", xp.Icon, \"RIGHT\", 7, 0)",
         "xp.Rest:SetPoint(\"TOPLEFT\", xp.Text, \"BOTTOMLEFT\"", "tip.Toggle = ", "after.Count = ",
         "F:SetClampedToScreen(true)", "function GF.SkinParts()", "ROW_PAD = Theme.Metric(\"guideRowPad\", 0) + px(\"rowSpacing\")",
-        "r.Alt:SetPoint(\"TOPRIGHT\", r, \"TOPRIGHT\", -(right - 4), -2 - ROW_PAD)",
+        "atEdge(r, r.Alt, right - 4, -2 - ROW_PAD, checkMid)",
+        "if mid then b:SetPoint(\"RIGHT\", r, \"RIGHT\", -x, 0) else b:SetPoint(\"TOPRIGHT\", r, \"TOPRIGHT\", -x, y) end",
         "c:SetPoint(\"RIGHT\", r, \"RIGHT\", -(right - 4), 0)",
         "banner.Close:SetPoint(\"TOPRIGHT\", banner, \"TOPRIGHT\", -5, -3)",
         "banner.Jump.Label:SetPoint(\"LEFT\", banner.Jump, \"LEFT\", 0, 0)",
         "banner.Jump.Arrow:SetPoint(\"LEFT\", banner.Jump.Label, \"RIGHT\", 3, 0)",
         "banner.Later.Label:SetPoint(\"LEFT\", banner.Later, \"LEFT\", 0, 0)",
         "person.Name:SetText(name .. (mark and (\" \" .. UI.StepMarkGlyph(mark)) or \"\"))",
-        "r.psGoal = goal", "info.current, info.done, info.skipped, info.aimed = current and true or false, done, skipped, r.psAimed",
         "local c = r.psCountCol", "right = right + r.Skip:GetWidth() + 2", "right = right + r.Share:GetWidth() + 2",
         "right = right + r.Alt:GetWidth() + 4", "right = right + r.psFinder:GetWidth() + 4",
         "right = right + math.ceil(c:GetUnboundedStringWidth()) + 8",
@@ -374,13 +368,13 @@
         "claimed(\"otherTab\", OF, width, OF:GetHeight())", "nav.psFitTitle",
         "tip.Text:SetPoint(\"TOPLEFT\", tip, \"TOPLEFT\", TEXT_X, -pad)", "GF.LayoutHere(width)",
         "after.Text:SetWidth(width - PAD * 2 - after.Count:GetStringWidth() - 12)",
-        "f:SetHeight(max(0.01, h * (f.psK or 1)))", "f:SetPoint(\"TOPLEFT\", prev, edge .. \"LEFT\", 0, 0)",
+        "f:SetHeight(max(0.01, h * (f.psK or 1)))", "f:SetPoint(\"TOPLEFT\", prev, edge .. \"LEFT\", 0, -gap)",
         "local function journeyPart(f)", "if skinParts then skinParts.journey = f end"]
     },
     {
       "for": "PolestarSkin (While you're here)", "in": "addon:Polestar", "file": "UI/GuideFrameHere.lua",
       "why": "the hook guideHere runs at the end of this function; the layout mirrors what it anchors",
-      "has": ["function GF.LayoutHere(width)", "GF.Hook(\"guideHere\", here, width)", "here.Label:SetPoint(\"TOPLEFT\", hb, \"TOPLEFT\", PAD, -top)",
+      "has": ["function GF.LayoutHere(width)", "GF.Hook(\"guideHere\", here, width)", "here.Label:SetPoint(\"TOPLEFT\", hb, \"TOPLEFT\", plain and TEXT_X or PAD, -top)",
         "r.Dist:SetPoint(\"RIGHT\", r.Close, \"LEFT\", -4, 0)", "r.Text:SetPoint(\"TOPLEFT\", r, \"TOPLEFT\", TEXT_X, -8)",
         "r.Sub:SetPoint(\"TOPLEFT\", r.Text, \"BOTTOMLEFT\", 0, -2)", "r:SetPoint(\"TOPLEFT\", hb, \"TOPLEFT\", 0, -y)"]
     },

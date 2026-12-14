@@ -132,8 +132,6 @@ C_Timer = { After = function(_, fn) soon[#soon + 1] = fn end,
     NewTicker = function(_, fn) ticker = fn return {} end }
 local trackerHidden
 function ns.TrackerCorner() return 1500, 900 end
-local guideQuests = {}
-function ns.GuideQuest(id) guideQuests[#guideQuests + 1] = id or 0 end
 function ns.SetTrackerHidden(hidden) trackerHidden = hidden end
 function ns:Print(s) printed[#printed + 1] = s end
 local barOn = {}
@@ -152,7 +150,6 @@ assert(load(src, "PolestarSkin"))("KuroKit", ns)
 return { Region = Region, skins = skins, layouts = layouts, settings = settings, module = kept, printed = printed,
     bar = function(frame) return barOn[frame] end, ns = ns, followed = followed,
     holders = function() local out = {} for frame in pairs(barOn) do out[#out + 1] = frame end return out end,
-    guideQuest = function() return guideQuests[#guideQuests] end,
     later = function() local due = soon soon = {} for _, fn in ipairs(due) do fn() end end,
     trackerHidden = function() return trackerHidden end }
 """
@@ -310,7 +307,10 @@ def polestar_pass(text_x=None, render=False):
             row.height = 60
         if row.Alt is not None:     # (a row's own button: Polestar puts it at the right each time)
             row.Alt.ClearAllPoints(row.Alt)
-            row.Alt.SetPoint(row.Alt, "TOPRIGHT", row, "TOPRIGHT", -4, -2)
+            if getattr(row, "altMid", False):   # (super compact, Polestar 0.5: on the row's middle)
+                row.Alt.SetPoint(row.Alt, "RIGHT", row, "RIGHT", -4, 0)
+            else:
+                row.Alt.SetPoint(row.Alt, "TOPRIGHT", row, "TOPRIGHT", -4, -2)
     tip.Text.SetPoint(tip.Text, "TOPLEFT", tip, "TOPLEFT", 30, -6)
     tip.Text.right = 270
     tip.Toggle.SetPoint(tip.Toggle, "TOPLEFT", tip, "TOPLEFT", 10, -3)
@@ -399,21 +399,14 @@ polestar_pass()
 assert points(a.Text) == [("TOPRIGHT", "TOPRIGHT", -8, -6)], points(a.Text)
 assert points(a.Alt) == [("TOPRIGHT", "TOPRIGHT", -(8 + 144 + 4), -2)], points(a.Alt)
 assert list(window.clamp.values()) == [0, -18, 0, 0], list(window.clamp.values())
+a.altMid = True                 # (super compact: Polestar 0.5 hangs it on the row's middle; before the text all the same)
+polestar_pass()
+assert points(a.Alt) == [("RIGHT", "RIGHT", -(8 + 144 + 4), 0)], points(a.Alt)
+a.altMid = False
 a.Alt.Hide(a.Alt)
 a.reserve = 0
 polestar_pass()
 assert points(a.Text) == [("TOPRIGHT", "TOPRIGHT", -8, -6)], points(a.Text)
-# (the quest the guide is on, told to the tracker: the current goal's, else the first open goal's)
-assert env.guideQuest() is None
-a.psGoal, a.psRowInfo = lua.table(quest=501), lua.table(current=False, done=True)
-b.psGoal, b.psRowInfo = lua.table(quest=502), lua.table(current=False, done=False)
-polestar_pass()
-assert env.guideQuest() == 502, env.guideQuest()
-a.psRowInfo.done, a.psRowInfo.current = False, True
-polestar_pass()
-assert env.guideQuest() == 501
-a.psGoal, b.psGoal = None, None
-polestar_pass()
 print("2 ok: goal rows: the tracker's font (at its size on screen) and colour, '- ' once, glyph and tick box off; "
       "text to the right edge less the room Polestar keeps for a count, the line under it out to the edge")
 
@@ -600,10 +593,15 @@ def polestar_places_toast():
     toast.Off.SetPoint(toast.Off, "LEFT", toast.Later, "RIGHT", 4, 0)
     toast.height = 158
     hooks.cardLayout(toast, "headsup", 310)         # (Polestar's own word that it laid the card out)
+    toast.Show(toast)                               # (Polestar shows it after laying it out: the first time too)
 
 
 lua.globals().PolestarPlacesToast = polestar_places_toast
 window.right = 310
+toast.Hide(toast)                                   # (a card that comes up anew: hidden while Polestar lays it out)
+lua.globals().Polestar.UI.ClassToast.Place(False)
+assert not toast.Stripe.shown and not toast.Close.shown, "a card laid out before it shows was left undressed"
+assert points(toast.Title) == [("TOPRIGHT", "TOPRIGHT", -18, -14)], points(toast.Title)
 for _ in range(2):                                  # (Polestar places it; then the window's own pass goes over it)
     lua.globals().Polestar.UI.ClassToast.Place(False)
     polestar_pass()

@@ -457,7 +457,8 @@ local function GearPick(pick)
 end
 
 -- A row's own buttons go before its text (Polestar puts them back at the right each time it measures the
--- row), so that the text ends at the edge, or at its count.
+-- row), so that the text ends at the edge, or at its count. Polestar hangs a button on the row's first line, or
+-- (super compact, since 0.5) on the row's middle: it keeps that, only further in.
 local function Rows(parts)
     local window = type(parts) == "table" and parts.window
     local seen, margin, rowRight = {}, nil, nil
@@ -490,10 +491,17 @@ local function Rows(parts)
             local before = at.right + Wide(text) + 4
             for _, key in ipairs({ "psFinder", "Alt", "Share", "Skip" }) do
                 local button = row[key]
-                local across, down
-                if Showing(button) and button.GetNumPoints then across, down = Offsets(button, "TOPRIGHT") end
+                local across, down, mid
+                if Showing(button) and button.GetNumPoints then
+                    across, down = Offsets(button, "TOPRIGHT")
+                    if not down then across, mid = Offsets(button, "RIGHT") end
+                end
                 if down then
                     button:SetPoint("TOPRIGHT", row, "TOPRIGHT", -before, down)
+                elseif mid then
+                    button:SetPoint("RIGHT", row, "RIGHT", -before, mid)
+                end
+                if down or mid then
                     before = before + (button:GetWidth() or 0) + ((key == "psFinder" or key == "Alt") and 4 or 2)
                 end
             end
@@ -1226,10 +1234,11 @@ end
 -- the bar; the header (the badge before it) and the lines are right-aligned under it to the edge, the
 -- medallion just before them; the buttons stand in rows that end at the edge; no stripe, no rule and no close
 -- button ("Later" does the same). All of it is placed from the top by us, whatever Polestar's own pass left,
--- so going over it twice changes nothing. `window`: the guide's, for where the edge is.
+-- so going over it twice changes nothing. `window`: the guide's, for where the edge is. Polestar lays a card out
+-- before it shows it (its first showing too: a dungeon that opened at a level-up), so a card still hidden is dressed.
 local TOAST_PAD, TOAST_LEAD = 14, 12 -- px round the card (Polestar's own), and from the medallion to the lines
 local function Toast(card, window)
-    if type(card) ~= "table" or not Showing(card) then return end
+    if type(card) ~= "table" or type(card.IsShown) ~= "function" then return end
     local title, head = card.Title, card.Head
     if not (type(title) == "table" and title.ClearAllPoints and type(head) == "table" and head.ClearAllPoints) then
         return
@@ -1496,26 +1505,6 @@ local GuardedAlong = Guarded("Along the way", Along)
 local GuardedOther, GuardedClass = Guarded("the other guide's card", OtherTab), Guarded("the class card", ClassCard)
 local GuardedToast = Guarded("the pop-up card", Toast)
 
--- The quest the guide is on, for the quest tracker (which gives it the focus while the guide stands in for
--- it, so the game's waypoint in the world follows the guide): the quest of the goal the guide marks as the
--- current one, else of the first goal still open. Polestar keeps a row's goal and state on the row.
-local GuardedQuest = Guarded("the guide's quest", function(parts)
-    if not ns.GuideQuest then return end
-    local first
-    for _, row in ipairs(type(parts) == "table" and parts.rows or {}) do
-        local goal, state = row.psGoal, row.psRowInfo
-        if Showing(row) and type(goal) == "table" and type(goal.quest) == "number" and type(state) == "table"
-            and not state.done and not state.skipped then
-            if state.current then
-                first = goal.quest
-                break
-            end
-            first = first or goal.quest
-        end
-    end
-    if first then ns.GuideQuest(first) end
-end)
-
 -- Polestar's own table for the pop-up card, when it is as this was written for (only for placing the card
 -- again on leaving: Polestar has no call for that in its Skin API).
 local function Toasts()
@@ -1616,7 +1605,6 @@ local HOOKS = {
         GuardedAlong(parts, edge)
         GuardedControls(parts, edge)
         DressToast(parts)
-        GuardedQuest(parts)
         return FOOT -- (room at the bottom of the window, for the controls)
     end,
     guideRender = function(_, parts)
